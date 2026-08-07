@@ -83,24 +83,42 @@ input:focus {
 
 .password-input-container {
   position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Push the Radix TextField's inner input so text never sits under the icon */
+.password-input-container .rt-TextFieldInput,
+.password-input-container input {
+  width: 100%;
+  padding-right: 44px;
 }
 
 .password-toggle {
   position: absolute;
-  right: 16px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
   cursor: pointer;
   padding: 0;
   color: #666;
+  z-index: 1;
 }
 
-.password-toggle img {
+.password-toggle:hover {
+  color: #333;
+}
+
+.password-toggle img,
+.password-toggle svg {
   width: 20px;
   height: 20px;
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .signup-button {
