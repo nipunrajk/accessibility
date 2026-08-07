@@ -23,11 +23,14 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       type = 'button',
       className = '',
       fullWidth = false,
+      style,
       ...props
     },
     ref
   ) => {
-    const widthClass = fullWidth ? 'w-full' : '';
+    const isFullWidth = fullWidth || className.includes('w-full');
+    const widthClass = isFullWidth ? 'w-full flex items-center justify-center' : '';
+    const widthStyle = isFullWidth ? { width: '100%', justifyContent: 'center' } : {};
 
     let radixColor: 'teal' | 'gray' | 'red' | 'green' = 'teal';
     let radixVariant: 'solid' | 'surface' | 'outline' = 'solid';
@@ -59,6 +62,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         variant={radixVariant}
         size={radixSize}
         className={`${widthClass} ${className}`}
+        style={{ ...widthStyle, ...style }}
         ref={ref}
         {...props}
       >

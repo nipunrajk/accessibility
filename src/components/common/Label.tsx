@@ -12,7 +12,7 @@ const Label = forwardRef<HTMLLabelElement, LabelProps>(
   ({ className = '', children, ...props }, ref) => {
     return (
       <label
-        className={`text-sm font-medium text-gray-900 leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${className}`}
+        className={`text-sm font-medium text-foreground leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${className}`}
         ref={ref}
         {...props}
       >
