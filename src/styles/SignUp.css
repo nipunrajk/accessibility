@@ -4,7 +4,6 @@
   align-items: center;
   min-height: 100vh;
   padding: 20px;
-  background-color: white;
 }
 
 .signup-card {
@@ -19,33 +18,31 @@
   display: block;
 }
 
-h1 {
+.signup-card h1 {
   text-align: center;
   font-size: 32px;
   font-weight: 600;
-  color: #1A1A1A;
   margin-bottom: 8px;
 }
 
 .subtitle {
   text-align: center;
-  color: #666;
+  color: var(--muted-foreground, #666);
   font-size: 16px;
   margin-bottom: 40px;
 }
 
 .subtitle a {
-  color: #4A4AFF;
+  color: var(--primary, #4A4AFF);
   text-decoration: none;
   font-weight: 500;
 }
 
 /* Form specific styles */
 .signup-form {
-  background: white;
   padding: 32px;
   border-radius: 12px;
-  border: 1px solid #E5E5E5;
+  border: 1px solid var(--border, #E5E5E5);
   box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.1);
 }
 
@@ -53,60 +50,55 @@ h1 {
   margin-bottom: 24px;
 }
 
-label {
-  display: block;
-  margin-bottom: 8px;
-  color: #1A1A1A;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-input {
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px solid #E5E5E5;
-  border-radius: 8px;
-  font-size: 16px;
-  background: white;
-  color: #1A1A1A;
-  transition: border-color 0.2s;
-}
-
-input::placeholder {
-  color: #666;
-}
-
-input:focus {
-  outline: none;
-  border-color: #4A4AFF;
-}
-
 .password-input-container {
   position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+/* Push the Radix TextField's inner input so text never sits under the icon */
+.password-input-container .rt-TextFieldRoot {
+  width: 100%;
+}
+
+.password-input-container .rt-TextFieldInput,
+.password-input-container input {
+  width: 100%;
+  padding-right: 44px;
 }
 
 .password-toggle {
   position: absolute;
-  right: 16px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
   cursor: pointer;
   padding: 0;
-  color: #666;
+  color: var(--muted-foreground, #666);
+  z-index: 10;
 }
 
-.password-toggle img {
+.password-toggle:hover {
+  color: var(--foreground, #333);
+}
+
+.password-toggle img,
+.password-toggle svg {
   width: 20px;
   height: 20px;
-  opacity: 0.5;
+  opacity: 0.7;
 }
 
 .signup-button {
   width: 100%;
   padding: 14px;
-  background-color: #666;
+  background-color: var(--primary, #666);
   color: white;
   border: none;
   border-radius: 8px;
@@ -117,12 +109,8 @@ input:focus {
   transition: background-color 0.2s;
 }
 
-.signup-button:hover {
-  background-color: #555;
-}
-
 .error-message {
-  color: #FF4D4D;
+  color: var(--destructive, #FF4D4D);
   margin-bottom: 16px;
   text-align: center;
   font-size: 14px;
@@ -133,12 +121,12 @@ input:focus {
   .signup-card {
     padding: 24px;
   }
-  
-  h1 {
+
+  .signup-card h1 {
     font-size: 28px;
   }
-  
+
   .subtitle {
     font-size: 15px;
   }
-} 
+}

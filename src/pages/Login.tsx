@@ -1,5 +1,5 @@
 import { useState, FormEvent, ChangeEvent } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 // @ts-ignore
 import { STORAGE_KEYS } from '../constants';
@@ -43,6 +43,22 @@ const EyeIcon = () => (
       strokeLinejoin='round'
       strokeWidth={2}
       d='M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+    />
+  </svg>
+);
+
+const EyeOffIcon = () => (
+  <svg
+    className='h-6 w-6'
+    fill='none'
+    viewBox='0 0 24 24'
+    stroke='currentColor'
+  >
+    <path
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth={2}
+      d='M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18'
     />
   </svg>
 );
@@ -127,6 +143,7 @@ function Login() {
     email: '',
     password: '',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
 
   const navigate = useNavigate();
@@ -302,16 +319,27 @@ function Login() {
                   Forgot password?
                 </a>
               </div>
-              <Input
-                id='password'
-                type='password'
-                name='password'
-                value={formData.password}
-                onChange={handleChange}
-                required
-                disabled={isLoading}
-                className='h-11'
-              />
+              <div className='password-input-container'>
+                <Input
+                  id='password'
+                  type={showPassword ? 'text' : 'password'}
+                  name='password'
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                  disabled={isLoading}
+                  className='h-11'
+                />
+                <button
+                  type='button'
+                  className='password-toggle'
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                </button>
+              </div>
             </div>
 
             <Button type='submit' disabled={isLoading} className='w-full h-11'>
@@ -356,9 +384,9 @@ function Login() {
           {/* Sign Up Link */}
           <div className='mt-6 text-center text-sm text-muted-foreground'>
             Don't have an account?{' '}
-            <a href='/' className='text-primary font-medium hover:underline'>
+            <Link to='/signup' className='text-primary font-medium hover:underline'>
               Create account
-            </a>
+            </Link>
           </div>
 
           {/* Trusted By Section */}

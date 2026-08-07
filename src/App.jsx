@@ -47,6 +47,8 @@ function ProtectedRoute({ children }) {
 }
 
 function App() {
+  const { isAuthenticated } = useAuthStore();
+
   return (
     <RadixThemeProvider>
       <ThemeProvider>
@@ -54,8 +56,16 @@ function App() {
           <ErrorBoundary fallbackMessage="The application encountered an unexpected error. Please refresh the page to continue.">
             <Suspense fallback={<LoadingState />}>
               <Routes>
-                {/* Root redirects to the main analyzer */}
-                <Route path="/" element={<Navigate to="/analyzer" replace />} />
+                {/* Root redirects based on authentication state */}
+                <Route
+                  path="/"
+                  element={
+                    <Navigate
+                      to={isAuthenticated ? "/analyzer" : "/login"}
+                      replace
+                    />
+                  }
+                />
 
                 {/* Public routes */}
                 <Route path="/signup" element={<SignUp />} />

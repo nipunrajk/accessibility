@@ -100,6 +100,12 @@ supabase.auth.getSession().then(({ data: { session } }) => {
       token: session.access_token,
       isAuthenticated: true,
     });
+  } else {
+    useAuthStore.setState({
+      user: null,
+      token: null,
+      isAuthenticated: false,
+    });
   }
 });
 
