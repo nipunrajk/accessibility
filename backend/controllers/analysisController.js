@@ -1,6 +1,8 @@
-import analysisOrchestrator from '../services/analysis/analysis-orchestrator.service.js';
-import { validateUrl } from '../utils/validation.js';
-import logger from '../utils/logger.js';
+import analysisOrchestrator from "../services/analysis/analysis-orchestrator.service.js";
+import { validateUrl } from "../utils/validation.js";
+import { sanitizeAxeOptions } from "../utils/axe-options.js";
+import { sanitizeScanSession } from "../utils/scan-session.js";
+import logger from "../utils/logger.js";
 
 /**
  * Analysis Controller
@@ -20,6 +22,8 @@ class AnalysisController {
       includeAxe = true,
       includePa11y = true,
       includeKeyboard = true,
+      axeOptions,
+      session: rawSession,
     } = req.body;
 
     // Validate URL
@@ -27,9 +31,9 @@ class AnalysisController {
 
     // Set up SSE headers
     res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
     });
 
     try {
@@ -39,24 +43,28 @@ class AnalysisController {
       };
 
       // Delegate to orchestration service with all accessibility tools
+      const sanitizedAxeOptions = sanitizeAxeOptions(axeOptions);
+      const session = sanitizeScanSession(rawSession, validatedUrl);
       const results = await analysisOrchestrator.analyzeWebsite({
         url: validatedUrl,
         includeAI,
         includeAxe,
         includePa11y,
         includeKeyboard,
+        ...(sanitizedAxeOptions ? { axeOptions: sanitizedAxeOptions } : {}),
+        ...(session ? { session } : {}),
         onProgress: sendProgress,
       });
 
       // Send final response
       res.write(`data: ${JSON.stringify(results)}\n\n`);
     } catch (error) {
-      logger.error('Analysis failed', error, { url: validatedUrl });
+      logger.error("Analysis failed", error, { url: validatedUrl });
       res.write(
         `data: ${JSON.stringify({
-          error: 'Failed to analyze website',
+          error: "Failed to analyze website",
           message: error.message,
-        })}\n\n`
+        })}\n\n`,
       );
     }
 
@@ -69,16 +77,19 @@ class AnalysisController {
    */
   async scanElements(req, res) {
     try {
-      const { url } = req.body;
+      const { url, session: rawSession } = req.body;
 
       // Validate URL
       const validatedUrl = validateUrl(url);
 
       // Delegate to element scanner service
       const elementScanner = (
-        await import('../services/analysis/element-scanner.service.js')
+        await import("../services/analysis/element-scanner.service.js")
       ).default;
-      const elements = await elementScanner.scanElements(validatedUrl);
+      const session = sanitizeScanSession(rawSession, validatedUrl);
+      const elements = session
+        ? await elementScanner.scanElements(validatedUrl, { session })
+        : await elementScanner.scanElements(validatedUrl);
 
       res.json({
         success: true,
@@ -86,7 +97,7 @@ class AnalysisController {
         count: elements.length,
       });
     } catch (error) {
-      logger.error('Error scanning elements', error, { url: req.body.url });
+      logger.error("Error scanning elements", error, { url: req.body.url });
       res.status(500).json({
         success: false,
         error: error.message,

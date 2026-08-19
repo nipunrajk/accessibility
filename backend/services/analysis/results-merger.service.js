@@ -54,14 +54,17 @@ class ResultsMerger {
           version: lighthouseResults.version,
           fetchTime: lighthouseResults.fetchTime,
         },
-        axe: {
-          version: axeResults.testEngine?.version,
-          testRunner: axeResults.testRunner,
-        },
+        axe: axeResults
+          ? {
+              version: axeResults.testEngine?.version,
+              testRunner: axeResults.testRunner,
+            }
+          : null,
         pa11y: pa11yResults
           ? {
               version: pa11yResults.version,
-              runner: pa11yResults.runner,
+              runner: pa11yResults.runner || "htmlcs",
+              documentTitle: pa11yResults.documentTitle,
             }
           : null,
       },
@@ -88,28 +91,29 @@ class ResultsMerger {
   ) {
     const lighthouseScore = lighthouseResults.accessibility?.score || 0;
 
-    // Calculate Axe score (0-100)
-    const axeScore = this.calculateAxeScore(axeResults);
+    const axeScore = axeResults ? this.calculateAxeScore(axeResults) : null;
+    const pa11yScore =
+      typeof pa11yResults?.score?.score === "number"
+        ? pa11yResults.score.score
+        : null;
 
-    // Calculate Pa11y score if available
-    const pa11yScore = pa11yResults?.score?.score || 0;
-
-    // Combined score (weighted average)
     let combinedScore;
-    if (pa11yResults) {
-      // 40% Lighthouse, 40% Axe, 20% Pa11y
+    if (axeScore != null && pa11yScore != null) {
       combinedScore = Math.round(
         lighthouseScore * 0.4 + axeScore * 0.4 + pa11yScore * 0.2,
       );
-    } else {
-      // 50% Lighthouse, 50% Axe
+    } else if (axeScore != null) {
       combinedScore = Math.round(lighthouseScore * 0.5 + axeScore * 0.5);
+    } else if (pa11yScore != null) {
+      combinedScore = Math.round(lighthouseScore * 0.5 + pa11yScore * 0.5);
+    } else {
+      combinedScore = Math.round(lighthouseScore);
     }
 
     return {
       lighthouse: Math.round(lighthouseScore),
-      axe: Math.round(axeScore),
-      pa11y: pa11yResults ? Math.round(pa11yScore) : null,
+      axe: axeScore == null ? null : Math.round(axeScore),
+      pa11y: pa11yScore == null ? null : Math.round(pa11yScore),
       combined: combinedScore,
       grade: getGrade(combinedScore),
     };
@@ -179,13 +183,27 @@ class ResultsMerger {
           keyboard: uniqueIssues.filter((i) =>
             i.detectedBy?.includes("keyboard"),
           ).length,
+          screenReader: uniqueIssues.filter((i) =>
+            i.detectedBy?.includes("screen-reader"),
+          ).length,
+          guided: uniqueIssues.filter((i) =>
+            i.detectedBy?.includes("guided-test"),
+          ).length,
+          viewport: uniqueIssues.filter((i) =>
+            i.detectedBy?.includes("viewport"),
+          ).length,
+          both: uniqueIssues.filter(
+            (i) =>
+              i.detectedBy?.includes("lighthouse") &&
+              i.detectedBy?.includes("axe-core"),
+          ).length,
           multiple: uniqueIssues.filter((i) => i.detectedBy?.length > 1).length,
         },
       },
       wcagCompliance: calculateWCAGCompliance(uniqueIssues),
-      violations: axeResults.violations,
-      incomplete: axeResults.incomplete,
-      passes: axeResults.passes,
+      violations: axeResults?.violations || [],
+      incomplete: axeResults?.incomplete || [],
+      passes: axeResults?.passes || [],
     };
   }
 }

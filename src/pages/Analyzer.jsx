@@ -7,6 +7,13 @@ import { config } from "../config/index.js";
 import { authFetch } from "../utils/authFetch.js";
 import ErrorState from "../components/ErrorState";
 import ViolationsTable from "../features/analyzer/ViolationsTable";
+import AxeOptionsPanel from "../features/analyzer/AxeOptionsPanel";
+import ScanSessionPanel from "../features/analyzer/ScanSessionPanel";
+import {
+  buildAxeOptionsPayload,
+  loadAxeOptionsState,
+} from "../features/analyzer/axeOptions.js";
+import { parseScanSessionInput } from "../features/analyzer/scanSession.js";
 import ScoreBoard from "../features/analyzer/ScoreBoard";
 import SitePreview from "../features/analyzer/SitePreview";
 import {
@@ -28,30 +35,17 @@ import {
   Share2,
   ExternalLink,
   Info,
-  Shield,
   RefreshCw,
 } from "lucide-react";
-
-const Github = ({ className, ...props }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    {...props}
-  >
-    <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-    <path d="M9 18c-4.51 2-5-2-7-2" />
-  </svg>
-);
 
 export default function Analyzer() {
   const [url, setUrl] = useState("");
   const [selectedDevice, setSelectedDevice] = useState("desktop");
   const [shareCopied, setShareCopied] = useState(false);
+  const [axeOptionsState, setAxeOptionsState] = useState(loadAxeOptionsState);
+  const [sessionText, setSessionText] = useState("");
+  const [scanSession, setScanSession] = useState(null);
+  const [sessionError, setSessionError] = useState(null);
 
   const [screenshotUrl, setScreenshotUrl] = useState(null);
   const [screenshotLoading, setScreenshotLoading] = useState(false);
@@ -94,6 +88,7 @@ export default function Analyzer() {
             },
             body: JSON.stringify({
               url: websiteUrl,
+              ...(scanSession ? { session: scanSession } : {}),
               options: {
                 width: selectedDevice === "desktop" ? 1200 : 375,
                 height: selectedDevice === "desktop" ? 800 : 667,
@@ -121,11 +116,26 @@ export default function Analyzer() {
     };
 
     fetchScreenshot();
-  }, [websiteUrl, selectedDevice, results]);
+  }, [websiteUrl, selectedDevice, results, scanSession]);
+
+  const analysisOptions = () => ({
+    axeOptions: buildAxeOptionsPayload(axeOptionsState),
+    session: scanSession,
+  });
 
   const handleAnalyze = async () => {
     if (!url) return;
-    await runAnalysis(url);
+    const parsed = parseScanSessionInput(sessionText);
+    if (parsed.error) {
+      setSessionError(parsed.error);
+      return;
+    }
+    setSessionError(null);
+    setScanSession(parsed.session);
+    await runAnalysis(url, {
+      axeOptions: buildAxeOptionsPayload(axeOptionsState),
+      session: parsed.session,
+    });
   };
 
   const handleNewAnalysis = () => {
@@ -186,11 +196,27 @@ export default function Analyzer() {
   // Mirror of backend extractWCAGLevel from transformers.js
   const getWCAGLevelFromTags = (tags) => {
     if (!tags?.length) return "Unknown";
-    if (tags.some((t) => t.includes("wcag2aaa") || t.includes("wcag21aaa")))
+    if (
+      tags.some(
+        (t) =>
+          t.includes("wcag2aaa") ||
+          t.includes("wcag21aaa") ||
+          t.includes("wcag22aaa"),
+      )
+    )
       return "AAA";
-    if (tags.some((t) => t.includes("wcag2aa") || t.includes("wcag21aa")))
+    if (
+      tags.some(
+        (t) =>
+          t.includes("wcag2aa") ||
+          t.includes("wcag21aa") ||
+          t.includes("wcag22aa"),
+      )
+    )
       return "AA";
-    if (tags.some((t) => t === "wcag2a" || t === "wcag21a")) return "A";
+    if (tags.some((t) => t === "wcag2a" || t === "wcag21a" || t === "wcag22a"))
+      return "A";
+    if (tags.some((t) => t === "section508" || t === "EN-301-549")) return "AA";
     return "Unknown";
   };
 
@@ -221,7 +247,11 @@ export default function Analyzer() {
           <div className="max-w-3xl mx-auto mb-6">
             <ErrorState
               message={error}
-              onRetry={websiteUrl ? () => runAnalysis(websiteUrl) : undefined}
+              onRetry={
+                websiteUrl
+                  ? () => runAnalysis(websiteUrl, analysisOptions())
+                  : undefined
+              }
             />
           </div>
         )}
@@ -270,6 +300,18 @@ export default function Analyzer() {
               >
                 Try with sample data
               </button>
+              <AxeOptionsPanel
+                value={axeOptionsState}
+                onChange={setAxeOptionsState}
+              />
+              <ScanSessionPanel
+                value={sessionText}
+                onChange={(next) => {
+                  setSessionText(next);
+                  setSessionError(null);
+                }}
+                error={sessionError}
+              />
             </div>
 
             <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -323,7 +365,7 @@ export default function Analyzer() {
               </div>
               <div className="flex justify-center gap-3 pt-2">
                 <button
-                  onClick={() => runAnalysis(websiteUrl)}
+                  onClick={() => runAnalysis(websiteUrl, analysisOptions())}
                   className="px-6 py-2.5 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 flex items-center gap-2"
                 >
                   <RefreshCw className="h-4 w-4" />
@@ -720,11 +762,104 @@ export default function Analyzer() {
                     </div>
                   </div>
 
+                  {results.axeOptions && (
+                    <div className="mb-6 rounded-lg border bg-card p-4 text-sm">
+                      <h4 className="font-semibold mb-2">Custom axe rules</h4>
+                      <p className="text-muted-foreground">
+                        This scan used a custom axe configuration
+                        {results.axeOptions.tags?.length
+                          ? ` (tags: ${results.axeOptions.tags.join(", ")})`
+                          : ""}
+                        {results.axeOptions.disableRules?.length
+                          ? `; disabled ${results.axeOptions.disableRules.join(", ")}`
+                          : ""}
+                        {results.axeOptions.customRules?.length
+                          ? `; ${results.axeOptions.customRules.length} custom check(s)`
+                          : ""}
+                        .
+                      </p>
+                    </div>
+                  )}
+
+                  {results.session?.configured && (
+                    <div className="mb-6 rounded-lg border bg-card p-4 text-sm">
+                      <h4 className="font-semibold mb-2">Authenticated scan</h4>
+                      <p className="text-muted-foreground">
+                        This run used a pasted session (
+                        {results.session.cookieCount || 0} cookies). Cookie
+                        values are not stored.
+                      </p>
+                    </div>
+                  )}
+
+                  {results.accessibility?.standards && (
+                    <div className="mb-6">
+                      <h4 className="text-lg font-bold mb-3">
+                        Standards evidence
+                      </h4>
+                      <p className="text-sm text-muted-foreground mb-4">
+                        Automated mapping only. This is not a VPAT or a legal
+                        conformance claim.
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {[
+                          {
+                            key: "wcag22",
+                            label: "WCAG 2.2 AA",
+                          },
+                          {
+                            key: "section508",
+                            label: "Section 508",
+                          },
+                          {
+                            key: "en301549",
+                            label: "EN 301 549",
+                          },
+                        ].map((item) => {
+                          const block =
+                            results.accessibility.standards[item.key];
+                          const failed = block?.failedCriteria?.length || 0;
+                          return (
+                            <div
+                              key={item.key}
+                              className="rounded-lg border bg-card p-4"
+                            >
+                              <div className="font-semibold text-sm mb-1">
+                                {item.label}
+                              </div>
+                              <div className="text-xs text-muted-foreground mb-2">
+                                {block?.target}
+                              </div>
+                              <div className="text-sm font-semibold">
+                                {failed} failed SC
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {results.accessibility.coverageLimitations?.length >
+                        0 && (
+                        <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground space-y-1">
+                          {results.accessibility.coverageLimitations.map(
+                            (line) => (
+                              <p key={line}>{line}</p>
+                            ),
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Violations List */}
                   <div className="mt-6">
-                    {results.accessibility?.violations?.length > 0 && (
+                    {(results.accessibility?.issues?.length > 0 ||
+                      results.accessibility?.violations?.length > 0) && (
                       <ViolationsTable
-                        violations={results.accessibility.violations}
+                        violations={
+                          results.accessibility.issues?.length
+                            ? results.accessibility.issues
+                            : results.accessibility.violations
+                        }
                       />
                     )}
                   </div>
@@ -752,16 +887,10 @@ export default function Analyzer() {
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {[
                       {
-                        title: "Automated Testing",
+                        title: "Assistive technology lab",
                         description:
-                          "Schedule recurring scans and get alerts for new issues",
-                        icon: Clock,
-                      },
-                      {
-                        title: "GitHub Integration",
-                        description:
-                          "Create pull requests with fixes directly from FastFix",
-                        icon: Github,
+                          "Pair this report with NVDA, JAWS, and VoiceOver — automation cannot replace that",
+                        icon: Eye,
                       },
                       {
                         title: "Performance Optimization",
@@ -774,18 +903,6 @@ export default function Analyzer() {
                         description:
                           "Advanced meta tag analysis and structured data validation",
                         icon: BarChart3,
-                      },
-                      {
-                        title: "Multi-page Crawling",
-                        description:
-                          "Analyze entire website architecture and find broken links",
-                        icon: Search,
-                      },
-                      {
-                        title: "Custom Rules",
-                        description:
-                          "Define your own accessibility and performance standards",
-                        icon: Shield,
                       },
                     ].map((feature) => (
                       <div

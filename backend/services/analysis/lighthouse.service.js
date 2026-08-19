@@ -4,6 +4,12 @@ import puppeteer from "puppeteer";
 import logger from "../../utils/logger.js";
 import { getBrowser } from "../browser.service.js";
 import { createExternalAPIError } from "../../utils/errorHandler.js";
+import {
+  applyPageSession,
+  applyPageStorage,
+  hasScanSession,
+  sessionHeaders,
+} from "../../utils/scan-session.js";
 
 /**
  * Resolve the Chrome/Chromium executable path for chrome-launcher.
@@ -27,11 +33,12 @@ async function resolveChromePath() {
 class LighthouseService {
   constructor() {}
 
-  async discoverPages(url, maxPages = 1) {
+  async discoverPages(url, maxPages = 1, session = null) {
     const browser = await getBrowser();
     const page = await browser.newPage();
 
     await page.setDefaultNavigationTimeout(15000);
+    await applyPageSession(page, session, url);
     await page.setRequestInterception(true);
 
     // Optimize performance by blocking unnecessary resources
@@ -60,6 +67,7 @@ class LighthouseService {
             waitUntil: "domcontentloaded",
             timeout: 15000,
           });
+          await applyPageStorage(page, session);
 
           if (response && response.ok()) {
             visited.add(currentUrl);
@@ -144,7 +152,8 @@ class LighthouseService {
    * @param {string} url - The URL to audit
    * @returns {string} One of 'psi' | 'local' | 'psi-only'
    */
-  _resolveMode(url) {
+  _resolveMode(url, session = null) {
+    if (hasScanSession(session)) return "local";
     const isLocalhost = url.includes("localhost") || url.includes("127.0.0.1");
     if (isLocalhost) return "local";
 
@@ -170,11 +179,12 @@ class LighthouseService {
    * @param {string} url - The URL to audit
    * @returns {Object} Processed Lighthouse report
    */
-  async analyzePage(url) {
-    const mode = this._resolveMode(url);
+  async analyzePage(url, options = {}) {
+    const session = options.session || null;
+    const mode = this._resolveMode(url, session);
 
     if (mode === "local") {
-      return this._runLocalLighthouse(url);
+      return this._runLocalLighthouse(url, session);
     }
 
     // PSI path (psi or psi-only)
@@ -198,7 +208,7 @@ class LighthouseService {
           url,
         },
       );
-      return this._runLocalLighthouse(url);
+      return this._runLocalLighthouse(url, session);
     }
   }
 
@@ -213,7 +223,7 @@ class LighthouseService {
    * @param {string} url - The URL to audit
    * @returns {Object} Processed Lighthouse report
    */
-  async _runLocalLighthouse(url) {
+  async _runLocalLighthouse(url, session = null) {
     let chrome;
     try {
       logger.info("Launching local Chrome for Lighthouse audit", { url });
@@ -237,6 +247,7 @@ class LighthouseService {
         chromePath: chromePath || "default",
       });
 
+      const extraHeaders = sessionHeaders(session);
       const result = await lighthouse(url, {
         port: chrome.port,
         output: "json",
@@ -247,6 +258,7 @@ class LighthouseService {
           "best-practices",
           "seo",
         ],
+        ...(Object.keys(extraHeaders).length ? { extraHeaders } : {}),
       });
 
       const report = JSON.parse(result.report);
@@ -276,12 +288,24 @@ class LighthouseService {
   async _runPageSpeedInsights(url) {
     logger.info("Using PageSpeed Insights API for Lighthouse audit", { url });
 
+    const apiKey =
+      process.env.PAGESPEED_API_KEY || process.env.PSI_API_KEY || "";
     const apiUrl =
       `https://www.googleapis.com/pagespeedonline/v5/runPagespeed` +
       `?url=${encodeURIComponent(url)}` +
-      `&category=PERFORMANCE&category=ACCESSIBILITY&category=BEST_PRACTICES&category=SEO`;
+      `&category=PERFORMANCE&category=ACCESSIBILITY&category=BEST_PRACTICES&category=SEO` +
+      (apiKey ? `&key=${encodeURIComponent(apiKey)}` : "");
 
-    const response = await fetch(apiUrl);
+    const fetchPsi = () => fetch(apiUrl);
+    let response = await fetchPsi();
+    if (response.status === 429) {
+      logger.warn("PageSpeed Insights rate-limited, retrying once", { url });
+      const retryDelay = this._psiPageDelayMs();
+      if (retryDelay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
+      }
+      response = await fetchPsi();
+    }
     if (!response.ok) {
       throw createExternalAPIError(
         "PageSpeed Insights",
@@ -442,13 +466,49 @@ class LighthouseService {
     };
   }
 
-  async scanWebsite(url, sendProgress) {
-    const mode = this._resolveMode(url);
+  _maxPagesToScan() {
+    return Math.min(parseInt(process.env.MAX_PAGES_TO_SCAN, 10) || 5, 8);
+  }
 
-    // In psi / psi-only mode for public URLs, skip browser-based page
-    // discovery entirely — PageSpeed Insights audits the given URL directly,
-    // so we never need a BrowserCat/local Chrome crawl on the host.
-    const routes = mode === "local" ? await this.discoverPages(url) : [url];
+  _psiPageDelayMs() {
+    if (process.env.NODE_ENV === "test") return 0;
+    const parsed = parseInt(process.env.PSI_PAGE_DELAY_MS, 10);
+    if (Number.isFinite(parsed)) return Math.max(0, parsed);
+    return 1500;
+  }
+
+  async _collectScanRoutes(url, session = null) {
+    const maxPages = this._maxPagesToScan();
+    if (maxPages <= 1) return [url];
+
+    try {
+      const discovered = session
+        ? await this.discoverPages(url, maxPages, session)
+        : await this.discoverPages(url, maxPages);
+      const routes = [];
+      const seen = new Set();
+      for (const pageUrl of [url, ...(discovered || [])]) {
+        if (!pageUrl || seen.has(pageUrl)) continue;
+        seen.add(pageUrl);
+        routes.push(pageUrl);
+        if (routes.length >= maxPages) break;
+      }
+      return routes.length ? routes : [url];
+    } catch (error) {
+      logger.warn("Page discovery skipped, scanning start URL only", {
+        error: error.message,
+        url,
+      });
+      return [url];
+    }
+  }
+
+  async scanWebsite(url, sendProgress, options = {}) {
+    const session = options.session || null;
+    const mode = this._resolveMode(url, session);
+    const routes = session
+      ? await this._collectScanRoutes(url, session)
+      : await this._collectScanRoutes(url);
 
     const scannedUrls = [];
     const totalPages = routes.length;
@@ -463,9 +523,12 @@ class LighthouseService {
       routes.push(url);
     }
 
-    for (const route of routes) {
+    for (let i = 0; i < routes.length; i++) {
+      const route = routes[i];
       try {
-        const result = await this.analyzePage(route);
+        const result = session
+          ? await this.analyzePage(route, { session })
+          : await this.analyzePage(route);
         if (result) {
           scannedUrls.push({ url: route, scores: result });
           pagesScanned++;
@@ -473,12 +536,18 @@ class LighthouseService {
           sendProgress({
             pagesScanned,
             totalPages: totalPages || 1,
-            scannedUrls: scannedUrls.map((u) => u.url),
+            scannedUrls: scannedUrls.map((entry) => entry.url),
           });
         }
       } catch (error) {
         logger.error(`Failed to analyze page`, error, { url: route });
-        // Continue with other pages even if one fails
+      }
+
+      if (i < routes.length - 1 && mode !== "local") {
+        const delay = this._psiPageDelayMs();
+        if (delay > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
       }
     }
 

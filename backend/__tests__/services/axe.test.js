@@ -1,32 +1,50 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import AxeService from '../../services/analysis/axe.service.js';
+import { describe, it, expect, vi } from "vitest";
+import AxeService from "../../services/analysis/axe.service.js";
 
 // Mock dependencies
-vi.mock('axe-puppeteer', () => ({
+vi.mock("axe-puppeteer", () => ({
   AxePuppeteer: vi.fn(),
 }));
 
-vi.mock('puppeteer', () => ({
+vi.mock("puppeteer", () => ({
   default: {
     launch: vi.fn(),
   },
 }));
 
-vi.mock('../../utils/logger.js', () => ({
+vi.mock("../../utils/logger.js", () => ({
   default: {
     info: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
+    warn: vi.fn(),
   },
 }));
 
-describe('AxeService', () => {
-  describe('calculateScore', () => {
-    it('should return 100 for no violations', () => {
+describe("AxeService", () => {
+  it("includes WCAG 2.2, Section 508, and EN 301 549 tags by default", () => {
+    expect(AxeService.defaultAxeConfig.runOnly.values).toEqual(
+      expect.arrayContaining([
+        "wcag22a",
+        "wcag22aa",
+        "section508",
+        "EN-301-549",
+        "best-practice",
+      ]),
+    );
+  });
+
+  describe("calculateScore", () => {
+    it("should return a zero score when results are missing", () => {
+      expect(AxeService.calculateScore(null).score).toBe(0);
+      expect(AxeService.calculateScore(undefined).score).toBe(0);
+    });
+
+    it("should return 100 for no violations", () => {
       const results = {
         violations: [],
         incomplete: [],
-        passes: [{ id: 'test1' }, { id: 'test2' }],
+        passes: [{ id: "test1" }, { id: "test2" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -36,16 +54,16 @@ describe('AxeService', () => {
       expect(score.passes).toBe(2);
     });
 
-    it('should calculate score with critical violations', () => {
+    it("should calculate score with critical violations", () => {
       const results = {
         violations: [
           {
-            impact: 'critical',
-            nodes: [{ html: '<div></div>' }],
+            impact: "critical",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -55,16 +73,16 @@ describe('AxeService', () => {
       expect(score.criticalIssues).toBe(1);
     });
 
-    it('should calculate score with serious violations', () => {
+    it("should calculate score with serious violations", () => {
       const results = {
         violations: [
           {
-            impact: 'serious',
-            nodes: [{ html: '<div></div>' }],
+            impact: "serious",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -73,16 +91,16 @@ describe('AxeService', () => {
       expect(score.seriousIssues).toBe(1);
     });
 
-    it('should calculate score with moderate violations', () => {
+    it("should calculate score with moderate violations", () => {
       const results = {
         violations: [
           {
-            impact: 'moderate',
-            nodes: [{ html: '<div></div>' }],
+            impact: "moderate",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -91,16 +109,16 @@ describe('AxeService', () => {
       expect(score.moderateIssues).toBe(1);
     });
 
-    it('should calculate score with minor violations', () => {
+    it("should calculate score with minor violations", () => {
       const results = {
         violations: [
           {
-            impact: 'minor',
-            nodes: [{ html: '<div></div>' }],
+            impact: "minor",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -109,27 +127,27 @@ describe('AxeService', () => {
       expect(score.minorIssues).toBe(1);
     });
 
-    it('should weight violations by impact level', () => {
+    it("should weight violations by impact level", () => {
       const criticalResults = {
         violations: [
           {
-            impact: 'critical',
-            nodes: [{ html: '<div></div>' }],
+            impact: "critical",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const minorResults = {
         violations: [
           {
-            impact: 'minor',
-            nodes: [{ html: '<div></div>' }],
+            impact: "minor",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const criticalScore = AxeService.calculateScore(criticalResults);
@@ -138,31 +156,31 @@ describe('AxeService', () => {
       expect(criticalScore.score).toBeLessThan(minorScore.score);
     });
 
-    it('should weight violations by node count', () => {
+    it("should weight violations by node count", () => {
       const singleNode = {
         violations: [
           {
-            impact: 'critical',
-            nodes: [{ html: '<div></div>' }],
+            impact: "critical",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const multipleNodes = {
         violations: [
           {
-            impact: 'critical',
+            impact: "critical",
             nodes: [
-              { html: '<div></div>' },
-              { html: '<div></div>' },
-              { html: '<div></div>' },
+              { html: "<div></div>" },
+              { html: "<div></div>" },
+              { html: "<div></div>" },
             ],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const singleScore = AxeService.calculateScore(singleNode);
@@ -171,13 +189,13 @@ describe('AxeService', () => {
       expect(multipleScore.score).toBeLessThan(singleScore.score);
     });
 
-    it('should handle incomplete items with half weight', () => {
+    it("should handle incomplete items with half weight", () => {
       const results = {
         violations: [],
         incomplete: [
           {
-            impact: 'moderate',
-            nodes: [{ html: '<div></div>' }],
+            impact: "moderate",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         passes: [],
@@ -191,21 +209,21 @@ describe('AxeService', () => {
       expect(score.incomplete).toBe(1);
     });
 
-    it('should handle mixed violations and incomplete', () => {
+    it("should handle mixed violations and incomplete", () => {
       const results = {
         violations: [
           {
-            impact: 'serious',
-            nodes: [{ html: '<div></div>' }],
+            impact: "serious",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [
           {
-            impact: 'moderate',
-            nodes: [{ html: '<span></span>' }],
+            impact: "moderate",
+            nodes: [{ html: "<span></span>" }],
           },
         ],
-        passes: [{ id: 'test1' }, { id: 'test2' }],
+        passes: [{ id: "test1" }, { id: "test2" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -217,16 +235,16 @@ describe('AxeService', () => {
       expect(score.passes).toBe(2);
     });
 
-    it('should count issues by severity', () => {
+    it("should count issues by severity", () => {
       const results = {
         violations: [
-          { impact: 'critical', nodes: [{}] },
-          { impact: 'critical', nodes: [{}] },
-          { impact: 'serious', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'minor', nodes: [{}] },
+          { impact: "critical", nodes: [{}] },
+          { impact: "critical", nodes: [{}] },
+          { impact: "serious", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "minor", nodes: [{}] },
         ],
         incomplete: [],
         passes: [],
@@ -241,15 +259,15 @@ describe('AxeService', () => {
       expect(score.violations).toBe(7);
     });
 
-    it('should handle violations without impact', () => {
+    it("should handle violations without impact", () => {
       const results = {
         violations: [
           {
-            nodes: [{ html: '<div></div>' }],
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -258,7 +276,7 @@ describe('AxeService', () => {
       expect(score.violations).toBe(1);
     });
 
-    it('should handle empty results', () => {
+    it("should handle empty results", () => {
       const results = {
         violations: [],
         incomplete: [],
@@ -273,14 +291,14 @@ describe('AxeService', () => {
       expect(score.passes).toBe(0);
     });
 
-    it('should return score between 0 and 100', () => {
+    it("should return score between 0 and 100", () => {
       const results = {
         violations: [
           {
-            impact: 'critical',
+            impact: "critical",
             nodes: Array(100)
               .fill(null)
-              .map(() => ({ html: '<div></div>' })),
+              .map(() => ({ html: "<div></div>" })),
           },
         ],
         incomplete: [],
@@ -293,16 +311,16 @@ describe('AxeService', () => {
       expect(score.score).toBeLessThanOrEqual(100);
     });
 
-    it('should round score to integer', () => {
+    it("should round score to integer", () => {
       const results = {
         violations: [
           {
-            impact: 'moderate',
-            nodes: [{ html: '<div></div>' }],
+            impact: "moderate",
+            nodes: [{ html: "<div></div>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }, { id: 'test2' }, { id: 'test3' }],
+        passes: [{ id: "test1" }, { id: "test2" }, { id: "test3" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -315,17 +333,17 @@ describe('AxeService', () => {
   // as they require complex Puppeteer and AxePuppeteer mocking
   // These methods are tested through integration tests
 
-  describe('edge cases', () => {
-    it('should handle results with all severity levels', () => {
+  describe("edge cases", () => {
+    it("should handle results with all severity levels", () => {
       const results = {
         violations: [
-          { impact: 'critical', nodes: [{}] },
-          { impact: 'serious', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'minor', nodes: [{}] },
+          { impact: "critical", nodes: [{}] },
+          { impact: "serious", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "minor", nodes: [{}] },
         ],
-        incomplete: [{ impact: 'moderate', nodes: [{}] }],
-        passes: [{ id: 'test1' }],
+        incomplete: [{ impact: "moderate", nodes: [{}] }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -338,11 +356,11 @@ describe('AxeService', () => {
       expect(score.incomplete).toBe(1);
     });
 
-    it('should handle violations with empty nodes array', () => {
+    it("should handle violations with empty nodes array", () => {
       const results = {
         violations: [
           {
-            impact: 'critical',
+            impact: "critical",
             nodes: [],
           },
         ],
@@ -356,7 +374,7 @@ describe('AxeService', () => {
       expect(score.score).toBeGreaterThanOrEqual(0);
     });
 
-    it('should handle large number of passes', () => {
+    it("should handle large number of passes", () => {
       const results = {
         violations: [],
         incomplete: [],
@@ -371,20 +389,20 @@ describe('AxeService', () => {
       expect(score.passes).toBe(1000);
     });
 
-    it('should handle mixed impact levels in same violation', () => {
+    it("should handle mixed impact levels in same violation", () => {
       const results = {
         violations: [
           {
-            impact: 'critical',
-            nodes: [{ html: '<div></div>' }, { html: '<span></span>' }],
+            impact: "critical",
+            nodes: [{ html: "<div></div>" }, { html: "<span></span>" }],
           },
           {
-            impact: 'minor',
-            nodes: [{ html: '<p></p>' }],
+            impact: "minor",
+            nodes: [{ html: "<p></p>" }],
           },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const score = AxeService.calculateScore(results);
@@ -395,22 +413,22 @@ describe('AxeService', () => {
     });
   });
 
-  describe('score calculation accuracy', () => {
-    it('should give lower score for more violations', () => {
+  describe("score calculation accuracy", () => {
+    it("should give lower score for more violations", () => {
       const fewViolations = {
-        violations: [{ impact: 'moderate', nodes: [{}] }],
+        violations: [{ impact: "moderate", nodes: [{}] }],
         incomplete: [],
-        passes: [{ id: 'test1' }, { id: 'test2' }],
+        passes: [{ id: "test1" }, { id: "test2" }],
       };
 
       const manyViolations = {
         violations: [
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
         ],
         incomplete: [],
-        passes: [{ id: 'test1' }, { id: 'test2' }],
+        passes: [{ id: "test1" }, { id: "test2" }],
       };
 
       const fewScore = AxeService.calculateScore(fewViolations);
@@ -419,21 +437,21 @@ describe('AxeService', () => {
       expect(manyScore.score).toBeLessThan(fewScore.score);
     });
 
-    it('should give higher score for more passes', () => {
+    it("should give higher score for more passes", () => {
       const fewPasses = {
-        violations: [{ impact: 'moderate', nodes: [{}] }],
+        violations: [{ impact: "moderate", nodes: [{}] }],
         incomplete: [],
-        passes: [{ id: 'test1' }],
+        passes: [{ id: "test1" }],
       };
 
       const manyPasses = {
-        violations: [{ impact: 'moderate', nodes: [{}] }],
+        violations: [{ impact: "moderate", nodes: [{}] }],
         incomplete: [],
         passes: [
-          { id: 'test1' },
-          { id: 'test2' },
-          { id: 'test3' },
-          { id: 'test4' },
+          { id: "test1" },
+          { id: "test2" },
+          { id: "test3" },
+          { id: "test4" },
         ],
       };
 
@@ -443,14 +461,14 @@ describe('AxeService', () => {
       expect(manyScore.score).toBeGreaterThan(fewScore.score);
     });
 
-    it('should calculate consistent scores', () => {
+    it("should calculate consistent scores", () => {
       const results = {
         violations: [
-          { impact: 'serious', nodes: [{}] },
-          { impact: 'moderate', nodes: [{}] },
+          { impact: "serious", nodes: [{}] },
+          { impact: "moderate", nodes: [{}] },
         ],
-        incomplete: [{ impact: 'minor', nodes: [{}] }],
-        passes: [{ id: 'test1' }, { id: 'test2' }],
+        incomplete: [{ impact: "minor", nodes: [{}] }],
+        passes: [{ id: "test1" }, { id: "test2" }],
       };
 
       const score1 = AxeService.calculateScore(results);

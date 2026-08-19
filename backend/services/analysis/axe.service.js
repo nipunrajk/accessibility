@@ -1,7 +1,12 @@
 import { AxePuppeteer } from "axe-puppeteer";
 import logger from "../../utils/logger.js";
-import { getBrowser } from '../browser.service.js';
+import { getBrowser } from "../browser.service.js";
 import { createExternalAPIError } from "../../utils/errorHandler.js";
+import { sanitizeAxeOptions } from "../../utils/axe-options.js";
+import {
+  applyPageSession,
+  applyPageStorage,
+} from "../../utils/scan-session.js";
 
 class AxeService {
   constructor() {
@@ -9,11 +14,28 @@ class AxeService {
     this.defaultAxeConfig = {
       runOnly: {
         type: "tag",
-        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+        values: [
+          "wcag2a",
+          "wcag2aa",
+          "wcag21a",
+          "wcag21aa",
+          "wcag22a",
+          "wcag22aa",
+          "best-practice",
+          "section508",
+          "EN-301-549",
+        ],
       },
       resultTypes: ["violations", "incomplete", "passes"],
       timeout: 30000,
     };
+    this.fallbackAxeTags = [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22aa",
+    ];
   }
 
   /**
@@ -31,10 +53,12 @@ class AxeService {
 
       // Navigate to page
       await page.setViewport({ width: 1920, height: 1080 });
+      await applyPageSession(page, options.session, url);
       await page.goto(url, {
         waitUntil: "networkidle2",
         timeout: 30000,
       });
+      await applyPageStorage(page, options.session);
 
       // Wait for page to be fully loaded
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -54,15 +78,32 @@ class AxeService {
       // Wait for axe to be available
       await page.waitForFunction(() => typeof window.axe !== "undefined");
 
-      // Run Axe analysis
-      const axeConfig = {
-        ...this.defaultAxeConfig,
-        ...options.axeConfig,
-      };
+      const axeOptions = sanitizeAxeOptions(options.axeOptions);
+      let results;
+      try {
+        results = await this._createAxeRunner(page, axeOptions).analyze();
+      } catch (tagError) {
+        logger.warn(
+          "Axe run with extended tags failed, retrying WCAG AA tags only",
+          { error: tagError.message },
+        );
+        results = await this._createAxeRunner(page, {
+          ...axeOptions,
+          tags: this.fallbackAxeTags,
+          rules: undefined,
+        }).analyze();
+      }
 
-      const results = await new AxePuppeteer(page)
-        .configure(axeConfig)
-        .analyze();
+      const customViolations = await this._runCustomChecks(
+        page,
+        axeOptions?.customRules,
+      );
+      if (customViolations.length) {
+        results.violations = [
+          ...(results.violations || []),
+          ...customViolations,
+        ];
+      }
 
       logger.success("Axe-Core analysis completed", {
         url,
@@ -173,12 +214,7 @@ class AxeService {
     const tags = tagMap[level.toUpperCase()] || tagMap.AA;
 
     return this.analyzePage(url, {
-      axeConfig: {
-        runOnly: {
-          type: "tag",
-          values: tags,
-        },
-      },
+      axeOptions: { tags },
     });
   }
 
@@ -202,7 +238,7 @@ class AxeService {
    * @returns {Promise<Object>} Analysis results for element
    */
   async analyzeElement(url, selector) {
-    const browser = await puppeteer.launch(this.browserConfig);
+    const browser = await getBrowser();
     const page = await browser.newPage();
 
     try {
@@ -234,7 +270,7 @@ class AxeService {
    * @returns {Promise<Array>} List of all Axe rules
    */
   async getAvailableRules() {
-    const browser = await puppeteer.launch(this.browserConfig);
+    const browser = await getBrowser();
     const page = await browser.newPage();
 
     try {
@@ -257,7 +293,20 @@ class AxeService {
    * @returns {Object} Score breakdown
    */
   calculateScore(results) {
-    const { violations, incomplete, passes } = results;
+    if (!results) {
+      return {
+        score: 0,
+        violations: 0,
+        incomplete: 0,
+        passes: 0,
+        criticalIssues: 0,
+        seriousIssues: 0,
+        moderateIssues: 0,
+        minorIssues: 0,
+      };
+    }
+
+    const { violations = [], incomplete = [], passes = [] } = results;
 
     // Weight violations by impact
     const impactWeights = {
@@ -305,6 +354,104 @@ class AxeService {
       moderateIssues: violations.filter((v) => v.impact === "moderate").length,
       minorIssues: violations.filter((v) => v.impact === "minor").length,
     };
+  }
+
+  _createAxeRunner(page, spec = null) {
+    let runner = new AxePuppeteer(page);
+    const tags = spec?.tags?.length
+      ? spec.tags
+      : this.defaultAxeConfig.runOnly.values;
+
+    if (spec?.rules?.length && typeof runner.withRules === "function") {
+      runner = runner.withRules(spec.rules);
+    } else if (typeof runner.withTags === "function") {
+      runner = runner.withTags(tags);
+    } else if (typeof runner.configure === "function") {
+      runner = runner.configure({
+        ...this.defaultAxeConfig,
+        runOnly: {
+          type: spec?.rules?.length ? "rule" : "tag",
+          values: spec?.rules?.length ? spec.rules : tags,
+        },
+      });
+    }
+
+    if (
+      spec?.disableRules?.length &&
+      typeof runner.disableRules === "function"
+    ) {
+      runner = runner.disableRules(spec.disableRules);
+    }
+
+    for (const selector of spec?.include || []) {
+      if (typeof runner.include === "function") {
+        runner = runner.include(selector);
+      }
+    }
+    for (const selector of spec?.exclude || []) {
+      if (typeof runner.exclude === "function") {
+        runner = runner.exclude(selector);
+      }
+    }
+
+    if (typeof runner.options === "function") {
+      runner = runner.options({
+        resultTypes: this.defaultAxeConfig.resultTypes,
+      });
+    }
+
+    return runner;
+  }
+
+  async _runCustomChecks(page, rules = []) {
+    if (!rules?.length) return [];
+    try {
+      return await page.evaluate((checks) => {
+        const toViolation = (check, el) => ({
+          id: check.id,
+          impact: check.impact || "serious",
+          description: check.help || "Custom accessibility rule failed",
+          help: check.help || "Custom accessibility rule failed",
+          helpUrl: "",
+          tags: ["custom"],
+          nodes: [
+            {
+              html: el ? el.outerHTML?.slice(0, 300) : "",
+              target: [check.selector],
+            },
+          ],
+        });
+
+        const violations = [];
+        for (const check of checks) {
+          let nodes;
+          try {
+            nodes = Array.from(document.querySelectorAll(check.selector));
+          } catch {
+            continue;
+          }
+
+          if (check.type === "exists" && nodes.length === 0) {
+            violations.push(toViolation(check, document.documentElement));
+          } else if (check.type === "forbidden") {
+            nodes.slice(0, 20).forEach((el) => {
+              violations.push(toViolation(check, el));
+            });
+          } else if (check.type === "has-attribute") {
+            nodes
+              .filter((el) => !el.hasAttribute(check.attribute))
+              .slice(0, 20)
+              .forEach((el) => {
+                violations.push(toViolation(check, el));
+              });
+          }
+        }
+        return violations;
+      }, rules);
+    } catch (error) {
+      logger.warn("Custom axe checks skipped", { error: error.message });
+      return [];
+    }
   }
 }
 

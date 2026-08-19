@@ -23,9 +23,11 @@ import { errorHandler, asyncHandler } from "./middleware/errorHandler.js";
 
 // Import screenshot routes (keeping the new functionality)
 import screenshotRoutes from "./routes/screenshot.js";
+import scheduleRoutes from "./routes/scheduleRoutes.js";
 import logger from "./utils/logger.js";
 import { config, validateConfig } from "./config/index.js";
 import { requireAuth } from "./middleware/auth.js";
+import { startScheduleTicker } from "./services/schedules/schedule.service.js";
 
 // Validate configuration on startup
 try {
@@ -84,6 +86,8 @@ app.use("/api/axe", axeRoutes);
 // Screenshot routes (new functionality)
 app.use("/api/screenshot", screenshotRoutes);
 
+app.use("/api/schedules", scheduleRoutes);
+
 // 404 handler for undefined routes
 app.use((req, res) => {
   res.status(404).json({
@@ -100,11 +104,18 @@ app.use(errorHandler);
 import screenshotService from "./services/screenshotService.js";
 import browserPool from "./services/browser-pool.service.js";
 
+let scheduleTimer = null;
+
 // Graceful shutdown handler
 const gracefulShutdown = async (signal) => {
   logger.info(`${signal} received, shutting down gracefully`);
 
   try {
+    if (scheduleTimer) {
+      clearInterval(scheduleTimer);
+      scheduleTimer = null;
+    }
+
     // Close screenshot service browser
     await screenshotService.closeBrowser();
 
@@ -137,4 +148,5 @@ process.on("unhandledRejection", (reason) => {
 
 app.listen(PORT, () => {
   logger.serverStart(PORT, config.app.server.env);
+  scheduleTimer = startScheduleTicker();
 });

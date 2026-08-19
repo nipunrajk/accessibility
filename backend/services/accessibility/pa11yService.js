@@ -1,7 +1,8 @@
-import pa11y from 'pa11y';
-import logger from '../../utils/logger.js';
-import { getBrowser } from '../browser.service.js';
-import { createExternalAPIError } from '../../utils/errorHandler.js';
+import pa11y from "pa11y";
+import logger from "../../utils/logger.js";
+import { getBrowser } from "../browser.service.js";
+import { createExternalAPIError } from "../../utils/errorHandler.js";
+import { sessionHeaders } from "../../utils/scan-session.js";
 
 /**
  * Pa11y Service
@@ -13,12 +14,13 @@ class Pa11yService {
   constructor() {
     // Default Pa11y configuration
     this.defaultConfig = {
-      standard: 'WCAG2AA', // WCAG2A, WCAG2AA, WCAG2AAA
+      // HTML_CodeSniffer encodes WCAG 2.0. axe-core is the WCAG 2.2 source of truth.
+      standard: "WCAG2AA",
       includeNotices: false,
       includeWarnings: true,
       timeout: 30000,
       wait: 2000,
-      runners: ['htmlcs'], // HTML_CodeSniffer
+      runners: ["htmlcs"],
     };
   }
 
@@ -31,27 +33,32 @@ class Pa11yService {
   async analyzePage(url, options = {}) {
     let browser;
     try {
-      logger.info('Starting Pa11y analysis', { url });
+      logger.info("Starting Pa11y analysis", { url });
 
       browser = await getBrowser();
 
+      const { session, ...rest } = options;
+      const headers = sessionHeaders(session);
       const config = {
         ...this.defaultConfig,
-        ...options,
+        ...rest,
         browser, // Pass the managed browser instance
+        ...(Object.keys(headers).length
+          ? { headers: { ...(rest.headers || {}), ...headers } }
+          : {}),
       };
 
       const results = await pa11y(url, config);
 
-      logger.success('Pa11y analysis completed', {
+      logger.success("Pa11y analysis completed", {
         url,
         issues: results.issues.length,
       });
 
       return this.formatResults(results);
     } catch (error) {
-      logger.error('Pa11y analysis failed', error, { url });
-      throw createExternalAPIError('Pa11y', error);
+      logger.error("Pa11y analysis failed", error, { url });
+      throw createExternalAPIError("Pa11y", error);
     } finally {
       if (browser) {
         await browser.close();
@@ -65,14 +72,14 @@ class Pa11yService {
    * @param {string} level - WCAG level ('A', 'AA', 'AAA')
    * @returns {Promise<Object>} Analysis results
    */
-  async analyzeByWCAGLevel(url, level = 'AA') {
+  async analyzeByWCAGLevel(url, level = "AA") {
     const standardMap = {
-      A: 'WCAG2A',
-      AA: 'WCAG2AA',
-      AAA: 'WCAG2AAA',
+      A: "WCAG2A",
+      AA: "WCAG2AA",
+      AAA: "WCAG2AAA",
     };
 
-    const standard = standardMap[level.toUpperCase()] || 'WCAG2AA';
+    const standard = standardMap[level.toUpperCase()] || "WCAG2AA";
 
     return this.analyzePage(url, { standard });
   }
@@ -88,7 +95,7 @@ class Pa11yService {
     const results = [];
     const totalPages = urls.length;
 
-    logger.info('Starting multi-page Pa11y analysis', { totalPages });
+    logger.info("Starting multi-page Pa11y analysis", { totalPages });
 
     for (let i = 0; i < urls.length; i++) {
       const url = urls[i];
@@ -106,7 +113,7 @@ class Pa11yService {
           });
         }
       } catch (error) {
-        logger.error('Failed to analyze page', error, { url });
+        logger.error("Failed to analyze page", error, { url });
         results.push({
           url,
           error: error.message,
@@ -125,7 +132,7 @@ class Pa11yService {
       }
     }
 
-    logger.success('Multi-page Pa11y analysis completed', {
+    logger.success("Multi-page Pa11y analysis completed", {
       totalPages,
       successful: results.filter((r) => r.success !== false).length,
       failed: results.filter((r) => r.success === false).length,
@@ -142,9 +149,9 @@ class Pa11yService {
     const issues = results.issues.map((issue) => this.formatIssue(issue));
 
     // Group by type
-    const errors = issues.filter((i) => i.type === 'error');
-    const warnings = issues.filter((i) => i.type === 'warning');
-    const notices = issues.filter((i) => i.type === 'notice');
+    const errors = issues.filter((i) => i.type === "error");
+    const warnings = issues.filter((i) => i.type === "warning");
+    const notices = issues.filter((i) => i.type === "notice");
 
     // Group by WCAG level
     const byWCAGLevel = this.groupByWCAGLevel(issues);
@@ -188,7 +195,7 @@ class Pa11yService {
       wcagLevel: this.extractWCAGLevel(issue.code),
       wcagCriteria: this.extractWCAGCriteria(issue.code),
       principle: this.extractPrinciple(issue.code),
-      detectedBy: ['pa11y'],
+      detectedBy: ["pa11y"],
     };
   }
 
@@ -197,10 +204,10 @@ class Pa11yService {
    * @private
    */
   extractWCAGLevel(code) {
-    if (code.includes('AAA')) return 'AAA';
-    if (code.includes('AA')) return 'AA';
-    if (code.includes('A')) return 'A';
-    return 'Unknown';
+    if (code.includes("AAA")) return "AAA";
+    if (code.includes("AA")) return "AA";
+    if (code.includes("A")) return "A";
+    return "Unknown";
   }
 
   /**
@@ -218,24 +225,24 @@ class Pa11yService {
    * @private
    */
   extractPrinciple(code) {
-    if (code.includes('Principle1')) return 'perceivable';
-    if (code.includes('Principle2')) return 'operable';
-    if (code.includes('Principle3')) return 'understandable';
-    if (code.includes('Principle4')) return 'robust';
+    if (code.includes("Principle1")) return "perceivable";
+    if (code.includes("Principle2")) return "operable";
+    if (code.includes("Principle3")) return "understandable";
+    if (code.includes("Principle4")) return "robust";
 
     // Fallback: extract from criteria number
     const criteria = this.extractWCAGCriteria(code);
-    if (!criteria) return 'unknown';
+    if (!criteria) return "unknown";
 
     const firstDigit = parseInt(criteria.charAt(0));
     const principleMap = {
-      1: 'perceivable',
-      2: 'operable',
-      3: 'understandable',
-      4: 'robust',
+      1: "perceivable",
+      2: "operable",
+      3: "understandable",
+      4: "robust",
     };
 
-    return principleMap[firstDigit] || 'unknown';
+    return principleMap[firstDigit] || "unknown";
   }
 
   /**
@@ -244,9 +251,9 @@ class Pa11yService {
    */
   groupByWCAGLevel(issues) {
     return {
-      A: issues.filter((i) => i.wcagLevel === 'A'),
-      AA: issues.filter((i) => i.wcagLevel === 'AA'),
-      AAA: issues.filter((i) => i.wcagLevel === 'AAA'),
+      A: issues.filter((i) => i.wcagLevel === "A"),
+      AA: issues.filter((i) => i.wcagLevel === "AA"),
+      AAA: issues.filter((i) => i.wcagLevel === "AAA"),
     };
   }
 
@@ -256,10 +263,10 @@ class Pa11yService {
    */
   groupByPrinciple(issues) {
     return {
-      perceivable: issues.filter((i) => i.principle === 'perceivable'),
-      operable: issues.filter((i) => i.principle === 'operable'),
-      understandable: issues.filter((i) => i.principle === 'understandable'),
-      robust: issues.filter((i) => i.principle === 'robust'),
+      perceivable: issues.filter((i) => i.principle === "perceivable"),
+      operable: issues.filter((i) => i.principle === "operable"),
+      understandable: issues.filter((i) => i.principle === "understandable"),
+      robust: issues.filter((i) => i.principle === "robust"),
     };
   }
 
@@ -279,7 +286,7 @@ class Pa11yService {
     // Calculate score (0-100)
     const score = Math.max(
       0,
-      Math.round(100 - (totalWeight / maxWeight) * 100)
+      Math.round(100 - (totalWeight / maxWeight) * 100),
     );
 
     return {
@@ -296,11 +303,11 @@ class Pa11yService {
    * @private
    */
   getGrade(score) {
-    if (score >= 90) return 'A';
-    if (score >= 80) return 'B';
-    if (score >= 70) return 'C';
-    if (score >= 60) return 'D';
-    return 'F';
+    if (score >= 90) return "A";
+    if (score >= 80) return "B";
+    if (score >= 70) return "C";
+    if (score >= 60) return "D";
+    return "F";
   }
 
   /**
@@ -308,7 +315,7 @@ class Pa11yService {
    * @returns {Array<string>} List of available standards
    */
   getAvailableStandards() {
-    return ['WCAG2A', 'WCAG2AA', 'WCAG2AAA', 'Section508'];
+    return ["WCAG2A", "WCAG2AA", "WCAG2AAA", "Section508"];
   }
 }
 

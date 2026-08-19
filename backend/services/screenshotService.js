@@ -1,10 +1,10 @@
-import puppeteer from 'puppeteer';
-import path from 'path';
-import { promises as fs } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname } from 'path';
-import logger from '../utils/logger.js';
-import { getBrowser } from './browser.service.js';
+import path from "path";
+import { promises as fs } from "fs";
+import { fileURLToPath } from "url";
+import { dirname } from "path";
+import logger from "../utils/logger.js";
+import { getBrowser } from "./browser.service.js";
+import { applyPageSession, applyPageStorage } from "../utils/scan-session.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -12,18 +12,18 @@ const __dirname = dirname(__filename);
 class ScreenshotService {
   constructor() {
     this.browser = null;
-    this.screenshotsDir = path.join(__dirname, '../../screenshots');
+    this.screenshotsDir = path.join(__dirname, "../../screenshots");
     this.initScreenshotsDir();
   }
 
   async initScreenshotsDir() {
     try {
       await fs.mkdir(this.screenshotsDir, { recursive: true });
-      logger.info('Screenshots directory initialized', {
+      logger.info("Screenshots directory initialized", {
         path: this.screenshotsDir,
       });
     } catch (error) {
-      logger.error('Failed to create screenshots directory', error);
+      logger.error("Failed to create screenshots directory", error);
     }
   }
 
@@ -43,23 +43,25 @@ class ScreenshotService {
         deviceScaleFactor: options.scale || 1,
       });
 
+      await applyPageSession(page, options.session, url);
       await page.goto(url, {
-        waitUntil: 'networkidle2',
+        waitUntil: "networkidle2",
         timeout: 30000,
       });
+      await applyPageStorage(page, options.session);
 
       if (options.waitFor) {
         await new Promise((resolve) => setTimeout(resolve, options.waitFor));
       }
 
-      const format = options.format || 'png';
+      const format = options.format || "png";
       const screenshotOptions = {
         type: format,
         fullPage: options.fullPage || false,
       };
 
       // Quality only applies to JPEG
-      if (format === 'jpeg' || format === 'jpg') {
+      if (format === "jpeg" || format === "jpg") {
         screenshotOptions.quality = options.quality || 90;
       }
 
@@ -77,8 +79,8 @@ class ScreenshotService {
       return {
         success: true,
         screenshot: `data:image/${
-          options.format || 'png'
-        };base64,${screenshotBuffer.toString('base64')}`,
+          options.format || "png"
+        };base64,${screenshotBuffer.toString("base64")}`,
         filePath,
         metadata: {
           url,
@@ -90,14 +92,18 @@ class ScreenshotService {
         },
       };
     } catch (error) {
-      logger.error('Screenshot capture failed', error, { url });
+      logger.error("Screenshot capture failed", error, { url });
       return {
         success: false,
         error: error.message,
       };
     } finally {
-      if (page) await page.close().catch(e => console.error('Error closing page', e));
-      if (browser) await browser.close().catch(e => console.error('Error closing browser', e));
+      if (page)
+        await page.close().catch((e) => console.error("Error closing page", e));
+      if (browser)
+        await browser
+          .close()
+          .catch((e) => console.error("Error closing browser", e));
     }
   }
 
@@ -112,10 +118,12 @@ class ScreenshotService {
         deviceScaleFactor: options.scale || 1,
       });
 
+      await applyPageSession(page, options.session, url);
       await page.goto(url, {
-        waitUntil: 'networkidle2',
+        waitUntil: "networkidle2",
         timeout: 30000,
       });
+      await applyPageStorage(page, options.session);
 
       // Inject CSS to highlight elements with issues
       const highlightCSS = `
@@ -152,16 +160,16 @@ class ScreenshotService {
               (selector, issueText) => {
                 const elements = document.querySelectorAll(selector);
                 elements.forEach((el) => {
-                  el.classList.add('accessibility-issue-highlight');
-                  const badge = document.createElement('div');
-                  badge.className = 'accessibility-issue-badge';
+                  el.classList.add("accessibility-issue-highlight");
+                  const badge = document.createElement("div");
+                  badge.className = "accessibility-issue-badge";
                   badge.textContent = issueText;
-                  el.style.position = 'relative';
+                  el.style.position = "relative";
                   el.appendChild(badge);
                 });
               },
               issue.selector,
-              issue.title || issue.description || 'Issue'
+              issue.title || issue.description || "Issue",
             );
 
             const elements = await page.$$(issue.selector);
@@ -173,12 +181,12 @@ class ScreenshotService {
                 highlights.push({
                   selector: issue.selector,
                   boundingBox,
-                  issue: issue.title || issue.description || 'Issue',
+                  issue: issue.title || issue.description || "Issue",
                 });
               }
             }
           } catch (selectorError) {
-            logger.warn('Could not highlight selector', selectorError, {
+            logger.warn("Could not highlight selector", selectorError, {
               selector: issue.selector,
             });
           }
@@ -187,14 +195,14 @@ class ScreenshotService {
 
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const format = options.format || 'png';
+      const format = options.format || "png";
       const screenshotOptions = {
         type: format,
         fullPage: options.fullPage || false,
       };
 
       // Quality only applies to JPEG
-      if (format === 'jpeg' || format === 'jpg') {
+      if (format === "jpeg" || format === "jpg") {
         screenshotOptions.quality = options.quality || 90;
       }
 
@@ -212,8 +220,8 @@ class ScreenshotService {
       return {
         success: true,
         screenshot: `data:image/${
-          options.format || 'png'
-        };base64,${screenshotBuffer.toString('base64')}`,
+          options.format || "png"
+        };base64,${screenshotBuffer.toString("base64")}`,
         filePath,
         highlights,
         metadata: {
@@ -227,7 +235,7 @@ class ScreenshotService {
         },
       };
     } catch (error) {
-      logger.error('Screenshot with highlights failed', error, { url });
+      logger.error("Screenshot with highlights failed", error, { url });
       return {
         success: false,
         error: error.message,
@@ -242,7 +250,7 @@ class ScreenshotService {
     const browser = await this.initBrowser();
     const screenshots = [];
 
-    logger.info('Starting issue-wise screenshot capture', {
+    logger.info("Starting issue-wise screenshot capture", {
       url,
       issueCount: issues.length,
     });
@@ -257,10 +265,12 @@ class ScreenshotService {
           deviceScaleFactor: options.scale || 1,
         });
 
+        await applyPageSession(page, options.session, url);
         await page.goto(url, {
-          waitUntil: 'networkidle2',
+          waitUntil: "networkidle2",
           timeout: 30000,
         });
+        await applyPageStorage(page, options.session);
 
         // Inject highlight CSS
         const highlightCSS = `
@@ -298,27 +308,27 @@ class ScreenshotService {
                 (selector, issueTitle) => {
                   const element = document.querySelector(selector);
                   if (element) {
-                    element.classList.add('issue-highlight');
-                    const badge = document.createElement('div');
-                    badge.className = 'issue-badge';
+                    element.classList.add("issue-highlight");
+                    const badge = document.createElement("div");
+                    badge.className = "issue-badge";
                     badge.textContent = issueTitle;
-                    element.style.position = 'relative';
+                    element.style.position = "relative";
                     element.appendChild(badge);
 
                     // Scroll element into view
                     element.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'center',
+                      behavior: "smooth",
+                      block: "center",
                     });
                   }
                 },
                 issue.selector,
-                issue.title || issue.description || 'Issue'
+                issue.title || issue.description || "Issue",
               );
               elementFound = true;
             }
           } catch (err) {
-            logger.warn('Could not find element for issue', err, {
+            logger.warn("Could not find element for issue", err, {
               selector: issue.selector,
             });
           }
@@ -329,14 +339,14 @@ class ScreenshotService {
 
         // Take screenshot
         const screenshotBuffer = await page.screenshot({
-          type: 'png',
+          type: "png",
           fullPage: false,
         });
 
         // Save to filesystem
         const timestamp = Date.now();
-        const sanitizedTitle = (issue.title || 'issue')
-          .replace(/[^a-z0-9]/gi, '-')
+        const sanitizedTitle = (issue.title || "issue")
+          .replace(/[^a-z0-9]/gi, "-")
           .toLowerCase()
           .substring(0, 50);
         const filename = `issue-${sanitizedTitle}-${timestamp}.png`;
@@ -351,7 +361,7 @@ class ScreenshotService {
             selector: issue.selector,
           },
           screenshot: `data:image/png;base64,${screenshotBuffer.toString(
-            'base64'
+            "base64",
           )}`,
           filename,
           filePath,
@@ -359,12 +369,12 @@ class ScreenshotService {
           timestamp: new Date().toISOString(),
         });
 
-        logger.info('Captured screenshot for issue', {
+        logger.info("Captured screenshot for issue", {
           title: issue.title,
           elementFound,
         });
       } catch (error) {
-        logger.error('Failed to capture issue screenshot', error, {
+        logger.error("Failed to capture issue screenshot", error, {
           issue: issue.title,
         });
         screenshots.push({
@@ -402,7 +412,7 @@ class ScreenshotService {
       });
 
       if (!beforeResult.success) {
-        return { success: false, error: 'Failed to capture before screenshot' };
+        return { success: false, error: "Failed to capture before screenshot" };
       }
 
       const browser = await this.initBrowser();
@@ -414,15 +424,17 @@ class ScreenshotService {
           height: options.height || 800,
         });
 
-        await page.goto(url, { waitUntil: 'networkidle2' });
+        await applyPageSession(page, options.session, url);
+        await page.goto(url, { waitUntil: "networkidle2" });
+        await applyPageStorage(page, options.session);
 
         // Simulate fixes by injecting CSS/JS
         for (const fix of fixes) {
-          if (fix.type === 'css' && fix.selector && fix.styles) {
+          if (fix.type === "css" && fix.selector && fix.styles) {
             await page.addStyleTag({
               content: `${fix.selector} { ${fix.styles} }`,
             });
-          } else if (fix.type === 'attribute' && fix.selector) {
+          } else if (fix.type === "attribute" && fix.selector) {
             await page.evaluate(
               (selector, attributes) => {
                 const elements = document.querySelectorAll(selector);
@@ -433,21 +445,21 @@ class ScreenshotService {
                 });
               },
               fix.selector,
-              fix.attributes
+              fix.attributes,
             );
           }
         }
 
         await new Promise((resolve) => setTimeout(resolve, 1000));
 
-        const format = options.format || 'png';
+        const format = options.format || "png";
         const screenshotOptions = {
           type: format,
           fullPage: options.fullPage || false,
         };
 
         // Quality only applies to JPEG
-        if (format === 'jpeg' || format === 'jpg') {
+        if (format === "jpeg" || format === "jpg") {
           screenshotOptions.quality = options.quality || 90;
         }
 
@@ -457,8 +469,8 @@ class ScreenshotService {
           success: true,
           before: beforeResult.screenshot,
           after: `data:image/${
-            options.format || 'png'
-          };base64,${afterBuffer.toString('base64')}`,
+            options.format || "png"
+          };base64,${afterBuffer.toString("base64")}`,
           metadata: {
             url,
             timestamp: new Date().toISOString(),
@@ -469,7 +481,7 @@ class ScreenshotService {
         await page.close();
       }
     } catch (error) {
-      logger.error('Before/after comparison failed', error, { url });
+      logger.error("Before/after comparison failed", error, { url });
       return {
         success: false,
         error: error.message,
@@ -481,7 +493,7 @@ class ScreenshotService {
     if (this.browser) {
       await this.browser.close();
       this.browser = null;
-      logger.info('Puppeteer browser closed');
+      logger.info("Puppeteer browser closed");
     }
   }
 
@@ -492,7 +504,7 @@ class ScreenshotService {
       const screenshots = [];
 
       for (const file of files) {
-        if (file.endsWith('.png')) {
+        if (file.endsWith(".png")) {
           const filePath = path.join(this.screenshotsDir, file);
           const stats = await fs.stat(filePath);
           screenshots.push({
@@ -506,7 +518,7 @@ class ScreenshotService {
 
       return screenshots;
     } catch (error) {
-      logger.error('Failed to list screenshots', error);
+      logger.error("Failed to list screenshots", error);
       return [];
     }
   }
@@ -516,10 +528,10 @@ class ScreenshotService {
     try {
       const filePath = path.join(this.screenshotsDir, filename);
       await fs.unlink(filePath);
-      logger.info('Screenshot deleted', { filename });
+      logger.info("Screenshot deleted", { filename });
       return { success: true };
     } catch (error) {
-      logger.error('Failed to delete screenshot', error, { filename });
+      logger.error("Failed to delete screenshot", error, { filename });
       return { success: false, error: error.message };
     }
   }
@@ -533,7 +545,7 @@ class ScreenshotService {
       let deletedCount = 0;
 
       for (const file of files) {
-        if (file.endsWith('.png')) {
+        if (file.endsWith(".png")) {
           const filePath = path.join(this.screenshotsDir, file);
           const stats = await fs.stat(filePath);
           const age = now - stats.birthtimeMs;
@@ -545,10 +557,10 @@ class ScreenshotService {
         }
       }
 
-      logger.info('Old screenshots cleaned', { deletedCount, maxAgeHours });
+      logger.info("Old screenshots cleaned", { deletedCount, maxAgeHours });
       return { success: true, deletedCount };
     } catch (error) {
-      logger.error('Failed to clean old screenshots', error);
+      logger.error("Failed to clean old screenshots", error);
       return { success: false, error: error.message };
     }
   }

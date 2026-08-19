@@ -1,21 +1,27 @@
-import logger from '../utils/logger.js';
-import { errorResponse } from '../utils/response.js';
+import logger from "../utils/logger.js";
+import { errorResponse } from "../utils/response.js";
+import { toPublicSession } from "../utils/scan-session.js";
+
+function redactRequestBody(body) {
+  if (!body || typeof body !== "object" || !body.session) return body;
+  return { ...body, session: toPublicSession(body.session) };
+}
 
 /**
  * Error classification map
  * Maps error types to HTTP status codes and error codes
  */
 const ERROR_CLASSIFICATIONS = {
-  ValidationError: { statusCode: 400, code: 'VALIDATION_ERROR' },
-  UnauthorizedError: { statusCode: 401, code: 'UNAUTHORIZED' },
-  ForbiddenError: { statusCode: 403, code: 'FORBIDDEN' },
-  NotFoundError: { statusCode: 404, code: 'NOT_FOUND' },
-  ConflictError: { statusCode: 409, code: 'CONFLICT' },
-  RateLimitError: { statusCode: 429, code: 'RATE_LIMIT_EXCEEDED' },
-  TimeoutError: { statusCode: 408, code: 'REQUEST_TIMEOUT' },
-  ServiceUnavailableError: { statusCode: 503, code: 'SERVICE_UNAVAILABLE' },
-  AIProviderError: { statusCode: 502, code: 'AI_PROVIDER_ERROR' },
-  AnalysisError: { statusCode: 500, code: 'ANALYSIS_ERROR' },
+  ValidationError: { statusCode: 400, code: "VALIDATION_ERROR" },
+  UnauthorizedError: { statusCode: 401, code: "UNAUTHORIZED" },
+  ForbiddenError: { statusCode: 403, code: "FORBIDDEN" },
+  NotFoundError: { statusCode: 404, code: "NOT_FOUND" },
+  ConflictError: { statusCode: 409, code: "CONFLICT" },
+  RateLimitError: { statusCode: 429, code: "RATE_LIMIT_EXCEEDED" },
+  TimeoutError: { statusCode: 408, code: "REQUEST_TIMEOUT" },
+  ServiceUnavailableError: { statusCode: 503, code: "SERVICE_UNAVAILABLE" },
+  AIProviderError: { statusCode: 502, code: "AI_PROVIDER_ERROR" },
+  AnalysisError: { statusCode: 500, code: "ANALYSIS_ERROR" },
 };
 
 /**
@@ -35,15 +41,15 @@ const classifyError = (err) => {
   }
 
   // Check for common Node.js errors
-  if (err.code === 'ECONNREFUSED') {
-    return { statusCode: 503, code: 'SERVICE_UNAVAILABLE' };
+  if (err.code === "ECONNREFUSED") {
+    return { statusCode: 503, code: "SERVICE_UNAVAILABLE" };
   }
-  if (err.code === 'ETIMEDOUT' || err.code === 'ESOCKETTIMEDOUT') {
-    return { statusCode: 408, code: 'REQUEST_TIMEOUT' };
+  if (err.code === "ETIMEDOUT" || err.code === "ESOCKETTIMEDOUT") {
+    return { statusCode: 408, code: "REQUEST_TIMEOUT" };
   }
 
   // Default to internal server error
-  return { statusCode: 500, code: 'INTERNAL_ERROR' };
+  return { statusCode: 500, code: "INTERNAL_ERROR" };
 };
 
 /**
@@ -53,18 +59,18 @@ const classifyError = (err) => {
  * @param {Error} err - Error object
  * @param {Request} req - Express request object
  * @param {Response} res - Express response object
- * @param {Function} next - Express next function
+ * @param {Function} _next - Express next function
  */
-export const errorHandler = (err, req, res, next) => {
+export const errorHandler = (err, req, res, _next) => {
   // Build error context
   const errorContext = {
     method: req.method,
     path: req.path,
     url: req.url,
     query: req.query,
-    body: req.body,
+    body: redactRequestBody(req.body),
     ip: req.ip,
-    userAgent: req.get('user-agent'),
+    userAgent: req.get("user-agent"),
     errorName: err.name,
     errorCode: err.code,
   };
@@ -73,7 +79,7 @@ export const errorHandler = (err, req, res, next) => {
   const { statusCode, code } = classifyError(err);
 
   // Log error with full context
-  logger.error('Request failed', err, errorContext);
+  logger.error("Request failed", err, errorContext);
 
   // Send standardized error response
   res.status(statusCode).json(errorResponse(err, code, statusCode));
@@ -104,60 +110,60 @@ class AppError extends Error {
 
 export class ValidationError extends AppError {
   constructor(message, details = null) {
-    super(message, 400, 'VALIDATION_ERROR', details);
+    super(message, 400, "VALIDATION_ERROR", details);
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = 'Resource not found') {
-    super(message, 404, 'NOT_FOUND');
+  constructor(message = "Resource not found") {
+    super(message, 404, "NOT_FOUND");
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized access') {
-    super(message, 401, 'UNAUTHORIZED');
+  constructor(message = "Unauthorized access") {
+    super(message, 401, "UNAUTHORIZED");
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'Access forbidden') {
-    super(message, 403, 'FORBIDDEN');
+  constructor(message = "Access forbidden") {
+    super(message, 403, "FORBIDDEN");
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = 'Resource conflict') {
-    super(message, 409, 'CONFLICT');
+  constructor(message = "Resource conflict") {
+    super(message, 409, "CONFLICT");
   }
 }
 
 export class RateLimitError extends AppError {
-  constructor(message = 'Rate limit exceeded') {
-    super(message, 429, 'RATE_LIMIT_EXCEEDED');
+  constructor(message = "Rate limit exceeded") {
+    super(message, 429, "RATE_LIMIT_EXCEEDED");
   }
 }
 
 export class TimeoutError extends AppError {
-  constructor(message = 'Request timeout') {
-    super(message, 408, 'REQUEST_TIMEOUT');
+  constructor(message = "Request timeout") {
+    super(message, 408, "REQUEST_TIMEOUT");
   }
 }
 
 export class ServiceUnavailableError extends AppError {
-  constructor(message = 'Service temporarily unavailable') {
-    super(message, 503, 'SERVICE_UNAVAILABLE');
+  constructor(message = "Service temporarily unavailable") {
+    super(message, 503, "SERVICE_UNAVAILABLE");
   }
 }
 
 export class AIProviderError extends AppError {
-  constructor(message = 'AI provider error', details = null) {
-    super(message, 502, 'AI_PROVIDER_ERROR', details);
+  constructor(message = "AI provider error", details = null) {
+    super(message, 502, "AI_PROVIDER_ERROR", details);
   }
 }
 
 export class AnalysisError extends AppError {
-  constructor(message = 'Analysis failed', details = null) {
-    super(message, 500, 'ANALYSIS_ERROR', details);
+  constructor(message = "Analysis failed", details = null) {
+    super(message, 500, "ANALYSIS_ERROR", details);
   }
 }

@@ -170,4 +170,19 @@ describe("requireAuth middleware", () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(next.mock.calls[0][0]).toBeUndefined();
   });
+
+  it("allows schedule ticks that present the shared secret", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_ANON_KEY", "test-anon-key");
+    vi.stubEnv("SCHEDULE_TICK_SECRET", "tick-secret");
+    req.method = "POST";
+    req.path = "/api/schedules/tick";
+    req.headers["x-schedule-secret"] = "tick-secret";
+
+    await requireAuth(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0]).toBeUndefined();
+  });
 });

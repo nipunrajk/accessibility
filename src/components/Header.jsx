@@ -53,6 +53,9 @@ export function Header() {
                   <RouterLink to="/analyzer">Analyzer</RouterLink>
                 </Link>
                 <Link asChild color="gray" weight="medium">
+                  <RouterLink to="/schedules">Schedules</RouterLink>
+                </Link>
+                <Link asChild color="gray" weight="medium">
                   <RouterLink to="/github-config">GitHub Config</RouterLink>
                 </Link>
               </nav>
@@ -99,6 +102,33 @@ export function Header() {
                         </Text>
                       </div>
                     )}
+                    <Link asChild color="gray">
+                      <RouterLink
+                        to="/analyzer"
+                        className="block px-3 py-2 text-sm rounded-sm hover:bg-accent hover:text-accent-foreground"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        Analyzer
+                      </RouterLink>
+                    </Link>
+                    <Link asChild color="gray">
+                      <RouterLink
+                        to="/schedules"
+                        className="block px-3 py-2 text-sm rounded-sm hover:bg-accent hover:text-accent-foreground"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        Schedules
+                      </RouterLink>
+                    </Link>
+                    <Link asChild color="gray">
+                      <RouterLink
+                        to="/github-config"
+                        className="block px-3 py-2 text-sm rounded-sm hover:bg-accent hover:text-accent-foreground"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        GitHub Config
+                      </RouterLink>
+                    </Link>
                     <button
                       type="button"
                       onClick={handleLogout}

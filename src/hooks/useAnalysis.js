@@ -202,7 +202,7 @@ export const useAnalysis = () => {
    * // Load demo data
    * await runAnalysis('demo');
    */
-  const runAnalysis = async (url) => {
+  const runAnalysis = async (url, options = {}) => {
     dispatch({ type: "SET_LOADING", payload: true });
     dispatch({ type: "SET_ERROR", payload: null });
     clearState();
@@ -215,8 +215,13 @@ export const useAnalysis = () => {
     dispatch({ type: "SET_WEBSITE_URL", payload: url });
 
     try {
-      const lighthouseResults = await runLighthouse(url, (progress) =>
-        dispatch({ type: "SET_SCAN_STATS", payload: progress }),
+      const lighthouseResults = await runLighthouse(
+        url,
+        (progress) => dispatch({ type: "SET_SCAN_STATS", payload: progress }),
+        {
+          axeOptions: options.axeOptions || null,
+          session: options.session || null,
+        },
       );
 
       dispatch({
@@ -226,6 +231,8 @@ export const useAnalysis = () => {
           accessibility: lighthouseResults.accessibility,
           bestPractices: lighthouseResults.bestPractices,
           seo: lighthouseResults.seo,
+          axeOptions: lighthouseResults.axeOptions || null,
+          session: lighthouseResults.session || null,
         },
       });
       dispatch({

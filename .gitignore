@@ -59,5 +59,8 @@ backend/.env
 screenshots/
 *.png
 
+# Local schedule store (cookie-free JSON)
+backend/data/*.json
+
 # Agent Customizations
 .agents/

@@ -3,10 +3,10 @@
  * Handles Lighthouse analysis operations
  */
 
-import { useState } from 'react';
-import analysisAPI from '../services/api/analysis.api';
-import { handleError, createAnalysisError } from '../utils/errorHandler';
-import logger from '../utils/logger';
+import { useState } from "react";
+import analysisAPI from "../services/api/analysis.api";
+import { handleError, createAnalysisError } from "../utils/errorHandler";
+import logger from "../utils/logger";
 
 /**
  * @typedef {Object} LighthouseResult
@@ -51,23 +51,25 @@ export const useLighthouse = () => {
     setScanStats({ pagesScanned: 0, totalPages: 0, scannedUrls: [] });
 
     try {
-      logger.info('Starting Lighthouse analysis', { url });
+      logger.info("Starting Lighthouse analysis", { url });
 
       const results = await analysisAPI.analyzeWebsite(
         url,
         {
           includeAxe: options.includeAxe !== false,
           includeAI: false, // Lighthouse doesn't need AI
+          axeOptions: options.axeOptions || null,
+          session: options.session || null,
         },
         (progress) => {
           setScanStats(progress);
           if (onProgress) {
             onProgress(progress);
           }
-        }
+        },
       );
 
-      logger.success('Lighthouse analysis completed', { url });
+      logger.success("Lighthouse analysis completed", { url });
 
       return {
         performance: results.performance,
@@ -75,16 +77,18 @@ export const useLighthouse = () => {
         bestPractices: results.bestPractices,
         seo: results.seo,
         scanStats: results.scanStats,
+        axeOptions: results.axeOptions || null,
+        session: results.session || null,
       };
     } catch (err) {
       const analysisError = createAnalysisError(
-        'Lighthouse analysis failed',
+        "Lighthouse analysis failed",
         err,
-        { url }
+        { url },
       );
       const errorInfo = handleError(analysisError);
       setError(errorInfo.message);
-      logger.error('Lighthouse analysis failed', err, { url });
+      logger.error("Lighthouse analysis failed", err, { url });
       throw analysisError;
     } finally {
       setLoading(false);

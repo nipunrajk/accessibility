@@ -53,9 +53,19 @@ class AnalysisAPI {
    */
   async analyzeWebsite(url, options = {}, onProgress = null) {
     try {
-      const { includeAxe = true, includeAI = true } = options;
+      const {
+        includeAxe = true,
+        includeAI = true,
+        axeOptions = null,
+        session = null,
+      } = options;
 
-      logger.info("Starting website analysis", { url, includeAxe, includeAI });
+      logger.info("Starting website analysis", {
+        url,
+        includeAxe,
+        includeAI,
+        hasSession: Boolean(session),
+      });
 
       const response = await this.api.request("/analyze", {
         method: "POST",
@@ -67,6 +77,8 @@ class AnalysisAPI {
           url,
           includeAxe,
           includeAI,
+          ...(axeOptions ? { axeOptions } : {}),
+          ...(session ? { session } : {}),
         }),
         skipRetry: true, // Don't retry SSE requests
       });
@@ -134,6 +146,11 @@ class AnalysisAPI {
                     incomplete: data.accessibility?.incomplete || [],
                     passes: data.accessibility?.passes || [],
                     wcagCompliance: data.accessibility?.wcagCompliance || null,
+                    standards: data.standards || null,
+                    coverageLimitations:
+                      data.coverageLimitations ||
+                      data.standards?.limitations ||
+                      [],
                   },
                   bestPractices: {
                     score: data.bestPractices?.score || 0,
@@ -149,6 +166,8 @@ class AnalysisAPI {
                     scannedUrls: data.scanStats?.scannedUrls || [],
                   },
                   axeEnabled: data.axeEnabled || false,
+                  axeOptions: data.axeOptions || null,
+                  session: data.session || null,
                 };
               }
 

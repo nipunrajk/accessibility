@@ -1,6 +1,10 @@
-import { getBrowser } from '../browser.service.js';
-import logger from '../../utils/logger.js';
-import { createExternalAPIError } from '../../utils/errorHandler.js';
+import { getBrowser } from "../browser.service.js";
+import logger from "../../utils/logger.js";
+import { createExternalAPIError } from "../../utils/errorHandler.js";
+import {
+  applyPageSession,
+  applyPageStorage,
+} from "../../utils/scan-session.js";
 
 /**
  * Keyboard Navigation Service
@@ -11,13 +15,15 @@ class KeyboardService {
   constructor() {
     this.browserConfig = {
       headless: "new",
-      ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
+      ...(process.env.PUPPETEER_EXECUTABLE_PATH
+        ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH }
+        : {}),
       args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-gpu',
-        '--window-size=1920x1080',
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--window-size=1920x1080",
       ],
     };
   }
@@ -33,10 +39,12 @@ class KeyboardService {
     const page = await browser.newPage();
 
     try {
-      logger.info('Starting keyboard accessibility analysis', { url });
+      logger.info("Starting keyboard accessibility analysis", { url });
 
       await page.setViewport({ width: 1920, height: 1080 });
-      await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
+      await applyPageSession(page, options.session, url);
+      await page.goto(url, { waitUntil: "networkidle2", timeout: 30000 });
+      await applyPageStorage(page, options.session);
       await new Promise((resolve) => setTimeout(resolve, 2000));
 
       // Run all keyboard tests
@@ -83,7 +91,7 @@ class KeyboardService {
         ]),
       };
 
-      logger.success('Keyboard accessibility analysis completed', {
+      logger.success("Keyboard accessibility analysis completed", {
         url,
         totalIssues: results.summary.totalIssues,
         score: results.score.score,
@@ -91,8 +99,8 @@ class KeyboardService {
 
       return results;
     } catch (error) {
-      logger.error('Keyboard accessibility analysis failed', error, { url });
-      throw createExternalAPIError('KeyboardService', error);
+      logger.error("Keyboard accessibility analysis failed", error, { url });
+      throw createExternalAPIError("KeyboardService", error);
     } finally {
       await browser.close();
     }
@@ -106,12 +114,12 @@ class KeyboardService {
     const results = await page.evaluate(() => {
       const issues = [];
       const interactiveSelectors = [
-        'a[href]',
-        'button',
+        "a[href]",
+        "button",
         'input:not([type="hidden"])',
-        'select',
-        'textarea',
-        '[tabindex]',
+        "select",
+        "textarea",
+        "[tabindex]",
         '[role="button"]',
         '[role="link"]',
         '[role="menuitem"]',
@@ -119,7 +127,7 @@ class KeyboardService {
         '[role="checkbox"]',
         '[role="radio"]',
         '[role="switch"]',
-        '[onclick]',
+        "[onclick]",
         // Common fake button patterns
         'div[class*="button" i]',
         'div[class*="btn" i]',
@@ -128,7 +136,7 @@ class KeyboardService {
       ];
 
       const elements = document.querySelectorAll(
-        interactiveSelectors.join(',')
+        interactiveSelectors.join(","),
       );
       let accessible = 0;
       let inaccessible = 0;
@@ -136,57 +144,57 @@ class KeyboardService {
 
       elements.forEach((element) => {
         const tagName = element.tagName.toLowerCase();
-        const role = element.getAttribute('role');
-        const tabindex = element.getAttribute('tabindex');
-        const className = element.className || '';
-        const hasOnClick = element.hasAttribute('onclick') || element.onclick;
+        const role = element.getAttribute("role");
+        const tabindex = element.getAttribute("tabindex");
+        const className = element.className || "";
+        const hasOnClick = element.hasAttribute("onclick") || element.onclick;
 
         // Check for event listeners (more comprehensive)
         const hasClickListener =
           element.onclick !== null ||
-          element.hasAttribute('onclick') ||
-          className.toLowerCase().includes('button') ||
-          className.toLowerCase().includes('btn') ||
-          className.toLowerCase().includes('clickable');
+          element.hasAttribute("onclick") ||
+          className.toLowerCase().includes("button") ||
+          className.toLowerCase().includes("btn") ||
+          className.toLowerCase().includes("clickable");
 
         const isVisible =
           element.offsetParent !== null &&
-          window.getComputedStyle(element).visibility !== 'hidden' &&
-          window.getComputedStyle(element).display !== 'none';
+          window.getComputedStyle(element).visibility !== "hidden" &&
+          window.getComputedStyle(element).display !== "none";
 
         if (!isVisible) return;
 
         // Get element text for better identification
-        const text = element.textContent?.trim().substring(0, 50) || '';
+        const text = element.textContent?.trim().substring(0, 50) || "";
 
         // Check computed styles for cursor pointer (indicates clickable)
         const style = window.getComputedStyle(element);
-        const hasCursorPointer = style.cursor === 'pointer';
+        const hasCursorPointer = style.cursor === "pointer";
 
         // Check if element is keyboard accessible
         const isFocusable =
-          tabindex !== '-1' &&
+          tabindex !== "-1" &&
           (element.tabIndex >= 0 ||
-            ['a', 'button', 'input', 'select', 'textarea'].includes(tagName));
+            ["a", "button", "input", "select", "textarea"].includes(tagName));
 
         const selector = element.id
           ? `#${element.id}`
           : `${tagName}${
               element.className
-                ? '.' + element.className.split(' ').join('.')
-                : ''
+                ? "." + element.className.split(" ").join(".")
+                : ""
             }`;
 
         // ENHANCED: Detect fake buttons (div/span with button role, onclick, or button-like styling)
         const isFakeButton =
-          ['div', 'span', 'p', 'img', 'i', 'svg'].includes(tagName) &&
-          (role === 'button' ||
-            role === 'link' ||
+          ["div", "span", "p", "img", "i", "svg"].includes(tagName) &&
+          (role === "button" ||
+            role === "link" ||
             hasOnClick ||
             hasClickListener ||
             hasCursorPointer ||
-            className.toLowerCase().includes('button') ||
-            className.toLowerCase().includes('btn'));
+            className.toLowerCase().includes("button") ||
+            className.toLowerCase().includes("btn"));
 
         if (isFakeButton && !isFocusable) {
           fakeButtons++;
@@ -194,18 +202,18 @@ class KeyboardService {
           const reason = role
             ? `role="${role}"`
             : hasOnClick
-            ? 'onclick handler'
-            : hasCursorPointer
-            ? 'cursor:pointer style'
-            : hasClickListener
-            ? 'button-like class name'
-            : 'interactive appearance';
+              ? "onclick handler"
+              : hasCursorPointer
+                ? "cursor:pointer style"
+                : hasClickListener
+                  ? "button-like class name"
+                  : "interactive appearance";
           issues.push({
-            type: 'fake-button',
-            severity: 'critical',
-            wcag: '2.1.1',
+            type: "fake-button",
+            severity: "critical",
+            wcag: "2.1.1",
             element: tagName,
-            role: role || 'none',
+            role: role || "none",
             selector,
             text,
             className: className.substring(0, 50),
@@ -216,11 +224,11 @@ class KeyboardService {
         } else if (!isFocusable && hasOnClick) {
           inaccessible++;
           issues.push({
-            type: 'not-focusable-clickable',
-            severity: 'critical',
-            wcag: '2.1.1',
+            type: "not-focusable-clickable",
+            severity: "critical",
+            wcag: "2.1.1",
             element: tagName,
-            role: role || 'none',
+            role: role || "none",
             selector,
             text,
             message: `Interactive element with click handler is not keyboard accessible`,
@@ -229,11 +237,11 @@ class KeyboardService {
         } else if (!isFocusable) {
           inaccessible++;
           issues.push({
-            type: 'not-focusable',
-            severity: 'critical',
-            wcag: '2.1.1',
+            type: "not-focusable",
+            severity: "critical",
+            wcag: "2.1.1",
             element: tagName,
-            role: role || 'none',
+            role: role || "none",
             selector,
             text,
             message: `Interactive element is not keyboard accessible`,
@@ -242,9 +250,9 @@ class KeyboardService {
         } else if (parseInt(tabindex) > 0) {
           accessible++;
           issues.push({
-            type: 'positive-tabindex',
-            severity: 'moderate',
-            wcag: '2.4.3',
+            type: "positive-tabindex",
+            severity: "moderate",
+            wcag: "2.4.3",
             element: tagName,
             tabindex: parseInt(tabindex),
             selector,
@@ -252,13 +260,13 @@ class KeyboardService {
             message: `Positive tabindex disrupts natural tab order`,
             recommendation: `Remove positive tabindex, use tabindex="0" or reorder DOM`,
           });
-        } else if (isFakeButton && role === 'button') {
+        } else if (isFakeButton && role === "button") {
           // Fake button that IS focusable but should still be flagged
           accessible++;
           issues.push({
-            type: 'fake-button-accessible',
-            severity: 'moderate',
-            wcag: 'best-practice',
+            type: "fake-button-accessible",
+            severity: "moderate",
+            wcag: "best-practice",
             element: tagName,
             role,
             selector,
@@ -298,21 +306,21 @@ class KeyboardService {
       // Get all focusable elements
       const focusableElements = Array.from(
         document.querySelectorAll(
-          'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        )
+          'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
       ).filter((el) => {
         const style = window.getComputedStyle(el);
         return (
           el.offsetParent !== null &&
-          style.visibility !== 'hidden' &&
-          style.display !== 'none'
+          style.visibility !== "hidden" &&
+          style.display !== "none"
         );
       });
 
       focusableElements.forEach((element, index) => {
         const rect = element.getBoundingClientRect();
         const position = { x: rect.left, y: rect.top };
-        const tabindex = element.getAttribute('tabindex');
+        const tabindex = element.getAttribute("tabindex");
 
         // Check if focus order matches visual order (roughly)
         if (index > 0) {
@@ -320,9 +328,9 @@ class KeyboardService {
           if (position.y < previousPosition.y - 50) {
             logicalOrder = false;
             issues.push({
-              type: 'illogical-order',
-              severity: 'serious',
-              wcag: '2.4.3',
+              type: "illogical-order",
+              severity: "serious",
+              wcag: "2.4.3",
               element: element.tagName.toLowerCase(),
               message: `Focus order doesn't match visual order`,
               recommendation: `Reorder DOM elements to match visual layout`,
@@ -333,9 +341,9 @@ class KeyboardService {
         order.push({
           index,
           element: element.tagName.toLowerCase(),
-          tabindex: tabindex || '0',
+          tabindex: tabindex || "0",
           position,
-          text: element.textContent?.trim().substring(0, 30) || '',
+          text: element.textContent?.trim().substring(0, 30) || "",
         });
 
         previousPosition = position;
@@ -361,7 +369,7 @@ class KeyboardService {
     const results = await page.evaluate(() => {
       const issues = [];
       const focusableElements = document.querySelectorAll(
-        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
       );
 
       let withIndicator = 0;
@@ -370,43 +378,42 @@ class KeyboardService {
       focusableElements.forEach((element) => {
         const isVisible =
           element.offsetParent !== null &&
-          window.getComputedStyle(element).visibility !== 'hidden';
+          window.getComputedStyle(element).visibility !== "hidden";
 
         if (!isVisible) return;
 
         const style = window.getComputedStyle(element);
-        const focusStyle = window.getComputedStyle(element, ':focus');
 
         // Check for focus indicator
         const hasOutline =
-          style.outline !== 'none' &&
-          style.outline !== '0px' &&
-          style.outline !== '';
-        const hasBoxShadow = style.boxShadow !== 'none';
-        const hasBorder = style.border !== 'none';
-        const hasBackground = style.backgroundColor !== 'transparent';
+          style.outline !== "none" &&
+          style.outline !== "0px" &&
+          style.outline !== "";
+        const hasBoxShadow = style.boxShadow !== "none";
+        const hasBorder = style.border !== "none";
+        const hasBackground = style.backgroundColor !== "transparent";
 
         // Check if focus style is different from normal style
         const hasFocusIndicator =
           hasOutline ||
           hasBoxShadow ||
-          (hasBorder && style.borderWidth !== '0px') ||
+          (hasBorder && style.borderWidth !== "0px") ||
           hasBackground;
 
         const selector = element.id
           ? `#${element.id}`
           : `${element.tagName.toLowerCase()}${
               element.className
-                ? '.' + element.className.split(' ').join('.')
-                : ''
+                ? "." + element.className.split(" ").join(".")
+                : ""
             }`;
 
-        if (!hasFocusIndicator || style.outline === 'none') {
+        if (!hasFocusIndicator || style.outline === "none") {
           withoutIndicator++;
           issues.push({
-            type: 'no-focus-indicator',
-            severity: 'serious',
-            wcag: '2.4.7',
+            type: "no-focus-indicator",
+            severity: "serious",
+            wcag: "2.4.7",
             element: element.tagName.toLowerCase(),
             selector,
             message: `Element has no visible focus indicator`,
@@ -445,21 +452,21 @@ class KeyboardService {
 
       // Check for elements with keyboard event handlers that might trap focus
       const elementsWithHandlers = document.querySelectorAll(
-        '[onkeydown], [onkeyup], [onkeypress]'
+        "[onkeydown], [onkeyup], [onkeypress]",
       );
 
       elementsWithHandlers.forEach((element) => {
         const hasEscapeHandler =
-          element.onkeydown?.toString().includes('Escape') ||
-          element.onkeyup?.toString().includes('Escape') ||
-          element.getAttribute('onkeydown')?.includes('27') ||
-          element.getAttribute('onkeydown')?.includes('Escape');
+          element.onkeydown?.toString().includes("Escape") ||
+          element.onkeyup?.toString().includes("Escape") ||
+          element.getAttribute("onkeydown")?.includes("27") ||
+          element.getAttribute("onkeydown")?.includes("Escape");
 
         if (!hasEscapeHandler) {
           issues.push({
-            type: 'potential-trap',
-            severity: 'serious',
-            wcag: '2.1.2',
+            type: "potential-trap",
+            severity: "serious",
+            wcag: "2.1.2",
             element: element.tagName.toLowerCase(),
             message: `Element has keyboard handlers but no escape mechanism`,
             recommendation: `Ensure users can exit with Escape key or provide clear instructions`,
@@ -469,7 +476,7 @@ class KeyboardService {
 
       // Check for modals/dialogs
       const modals = document.querySelectorAll(
-        '[role="dialog"], [role="alertdialog"], .modal, .dialog'
+        '[role="dialog"], [role="alertdialog"], .modal, .dialog',
       );
 
       modals.forEach((modal) => {
@@ -477,15 +484,15 @@ class KeyboardService {
         if (!isVisible) return;
 
         const hasCloseButton = modal.querySelector(
-          'button[aria-label*="close" i], button[aria-label*="dismiss" i], .close'
+          'button[aria-label*="close" i], button[aria-label*="dismiss" i], .close',
         );
 
         if (!hasCloseButton) {
           traps.push({
-            type: 'modal-trap',
-            severity: 'critical',
-            wcag: '2.1.2',
-            element: 'modal',
+            type: "modal-trap",
+            severity: "critical",
+            wcag: "2.1.2",
+            element: "modal",
             message: `Modal/dialog may trap keyboard focus`,
             recommendation: `Add close button and Escape key handler`,
           });
@@ -512,13 +519,13 @@ class KeyboardService {
 
       // Look for skip links
       const skipLinks = Array.from(
-        document.querySelectorAll('a[href^="#"]')
+        document.querySelectorAll('a[href^="#"]'),
       ).filter((link) => {
         const text = link.textContent.toLowerCase();
         return (
-          text.includes('skip') ||
-          text.includes('jump') ||
-          text.includes('main content')
+          text.includes("skip") ||
+          text.includes("jump") ||
+          text.includes("main content")
         );
       });
 
@@ -526,23 +533,23 @@ class KeyboardService {
 
       if (!hasSkipLink) {
         issues.push({
-          type: 'missing-skip-link',
-          severity: 'moderate',
-          wcag: '2.4.1',
+          type: "missing-skip-link",
+          severity: "moderate",
+          wcag: "2.4.1",
           message: `No skip link found to bypass navigation`,
           recommendation: `Add a "Skip to main content" link at the top of the page`,
         });
       } else {
         // Verify skip links work
         skipLinks.forEach((link) => {
-          const targetId = link.getAttribute('href').substring(1);
+          const targetId = link.getAttribute("href").substring(1);
           const target = document.getElementById(targetId);
 
           if (!target) {
             issues.push({
-              type: 'broken-skip-link',
-              severity: 'serious',
-              wcag: '2.4.1',
+              type: "broken-skip-link",
+              severity: "serious",
+              wcag: "2.4.1",
               message: `Skip link target "${targetId}" not found`,
               recommendation: `Ensure skip link points to valid element ID`,
             });
@@ -570,21 +577,21 @@ class KeyboardService {
       const issues = [];
 
       // Check for elements that might trigger unexpected changes on focus
-      const elementsWithFocusHandlers = document.querySelectorAll('[onfocus]');
+      const elementsWithFocusHandlers = document.querySelectorAll("[onfocus]");
 
       elementsWithFocusHandlers.forEach((element) => {
-        const handler = element.getAttribute('onfocus');
+        const handler = element.getAttribute("onfocus");
 
         // Check for potentially problematic actions
         if (
-          handler.includes('submit') ||
-          handler.includes('location') ||
-          handler.includes('window.open')
+          handler.includes("submit") ||
+          handler.includes("location") ||
+          handler.includes("window.open")
         ) {
           issues.push({
-            type: 'unexpected-focus-change',
-            severity: 'serious',
-            wcag: '3.2.1',
+            type: "unexpected-focus-change",
+            severity: "serious",
+            wcag: "3.2.1",
             element: element.tagName.toLowerCase(),
             message: `Element triggers unexpected change on focus`,
             recommendation: `Move action to click/submit event instead of focus`,
@@ -593,12 +600,12 @@ class KeyboardService {
       });
 
       // Check for auto-focus on page load
-      const autoFocusElements = document.querySelectorAll('[autofocus]');
+      const autoFocusElements = document.querySelectorAll("[autofocus]");
       if (autoFocusElements.length > 1) {
         issues.push({
-          type: 'multiple-autofocus',
-          severity: 'moderate',
-          wcag: '3.2.1',
+          type: "multiple-autofocus",
+          severity: "moderate",
+          wcag: "3.2.1",
           message: `Multiple elements have autofocus attribute`,
           recommendation: `Use only one autofocus per page`,
         });
@@ -624,9 +631,9 @@ class KeyboardService {
 
     return {
       totalIssues: allIssues.length,
-      critical: allIssues.filter((i) => i.severity === 'critical').length,
-      serious: allIssues.filter((i) => i.severity === 'serious').length,
-      moderate: allIssues.filter((i) => i.severity === 'moderate').length,
+      critical: allIssues.filter((i) => i.severity === "critical").length,
+      serious: allIssues.filter((i) => i.severity === "serious").length,
+      moderate: allIssues.filter((i) => i.severity === "moderate").length,
       testsPassed: testResults.filter((r) => r.passed).length,
       testsFailed: testResults.filter((r) => !r.passed).length,
       totalTests: testResults.length,
@@ -642,26 +649,26 @@ class KeyboardService {
 
     // Weight by severity
     const criticalWeight =
-      allIssues.filter((i) => i.severity === 'critical').length * 15;
+      allIssues.filter((i) => i.severity === "critical").length * 15;
     const seriousWeight =
-      allIssues.filter((i) => i.severity === 'serious').length * 10;
+      allIssues.filter((i) => i.severity === "serious").length * 10;
     const moderateWeight =
-      allIssues.filter((i) => i.severity === 'moderate').length * 5;
+      allIssues.filter((i) => i.severity === "moderate").length * 5;
 
     const totalWeight = criticalWeight + seriousWeight + moderateWeight;
     const maxWeight = 100;
 
     const score = Math.max(
       0,
-      Math.round(100 - (totalWeight / maxWeight) * 100)
+      Math.round(100 - (totalWeight / maxWeight) * 100),
     );
 
     return {
       score,
       grade: this.getGrade(score),
-      critical: allIssues.filter((i) => i.severity === 'critical').length,
-      serious: allIssues.filter((i) => i.severity === 'serious').length,
-      moderate: allIssues.filter((i) => i.severity === 'moderate').length,
+      critical: allIssues.filter((i) => i.severity === "critical").length,
+      serious: allIssues.filter((i) => i.severity === "serious").length,
+      moderate: allIssues.filter((i) => i.severity === "moderate").length,
       testsPassed: testResults.filter((r) => r.passed).length,
       testsFailed: testResults.filter((r) => !r.passed).length,
     };
@@ -672,11 +679,11 @@ class KeyboardService {
    * @private
    */
   getGrade(score) {
-    if (score >= 90) return 'A';
-    if (score >= 80) return 'B';
-    if (score >= 70) return 'C';
-    if (score >= 60) return 'D';
-    return 'F';
+    if (score >= 90) return "A";
+    if (score >= 80) return "B";
+    if (score >= 70) return "C";
+    if (score >= 60) return "D";
+    return "F";
   }
 }
 

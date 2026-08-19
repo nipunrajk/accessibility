@@ -1,7 +1,11 @@
-import { getBrowser } from '../browser.service.js';
-import logger from '../../utils/logger.js';
-import { PUPPETEER } from '../../constants/index.js';
-import { createInternalError } from '../../utils/errorHandler.js';
+import { getBrowser } from "../browser.service.js";
+import logger from "../../utils/logger.js";
+import { PUPPETEER } from "../../constants/index.js";
+import { createInternalError } from "../../utils/errorHandler.js";
+import {
+  applyPageSession,
+  applyPageStorage,
+} from "../../utils/scan-session.js";
 
 /**
  * Element Scanner Service
@@ -12,7 +16,9 @@ class ElementScannerService {
   constructor() {
     this.browserConfig = {
       headless: "new",
-      ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
+      ...(process.env.PUPPETEER_EXECUTABLE_PATH
+        ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH }
+        : {}),
       args: PUPPETEER.ARGS,
     };
   }
@@ -22,19 +28,20 @@ class ElementScannerService {
    * @param {string} url - URL to scan
    * @returns {Promise<Array>} Array of element information
    */
-  async scanElements(url) {
+  async scanElements(url, options = {}) {
     let browser = null;
     let page = null;
 
     try {
-      logger.info('Starting element scanning', { url });
+      logger.info("Starting element scanning", { url });
 
       // Launch browser
       browser = await getBrowser();
       page = await browser.newPage();
 
-      // Navigate to page
+      await applyPageSession(page, options.session, url);
       await page.goto(url, { waitUntil: PUPPETEER.WAIT_UNTIL });
+      await applyPageStorage(page, options.session);
 
       // Extract elements
       const elements = await page.evaluate(() => {
@@ -77,7 +84,7 @@ class ElementScannerService {
               parts.unshift(`${tag}[${idx}]`);
               node = node.parentNode;
             }
-            return parts.length ? '/' + parts.join('/') : '';
+            return parts.length ? "/" + parts.join("/") : "";
           };
 
           walk(root);
@@ -87,15 +94,15 @@ class ElementScannerService {
         return getAllElements(document.documentElement);
       });
 
-      logger.success('Element scanning completed', {
+      logger.success("Element scanning completed", {
         url,
         elementCount: elements.length,
       });
 
       return elements;
     } catch (error) {
-      logger.error('Element scanning failed', error, { url });
-      throw createInternalError('Element scanning failed', error);
+      logger.error("Element scanning failed", error, { url });
+      throw createInternalError("Element scanning failed", error);
     } finally {
       // Ensure cleanup
       await this._cleanup(browser, page);
@@ -113,7 +120,7 @@ class ElementScannerService {
     let page = null;
 
     try {
-      logger.info('Starting selective element scanning', { url, selector });
+      logger.info("Starting selective element scanning", { url, selector });
 
       browser = await getBrowser();
       page = await browser.newPage();
@@ -135,7 +142,7 @@ class ElementScannerService {
         }));
       }, selector);
 
-      logger.success('Selective element scanning completed', {
+      logger.success("Selective element scanning completed", {
         url,
         selector,
         elementCount: elements.length,
@@ -143,11 +150,11 @@ class ElementScannerService {
 
       return elements;
     } catch (error) {
-      logger.error('Selective element scanning failed', error, {
+      logger.error("Selective element scanning failed", error, {
         url,
         selector,
       });
-      throw createInternalError('Selective element scanning failed', error);
+      throw createInternalError("Selective element scanning failed", error);
     } finally {
       await this._cleanup(browser, page);
     }
@@ -194,18 +201,18 @@ class ElementScannerService {
 
       // Count interactive elements
       if (
-        ['button', 'a', 'input', 'select', 'textarea'].includes(element.tag)
+        ["button", "a", "input", "select", "textarea"].includes(element.tag)
       ) {
         stats.interactive++;
       }
 
       // Count specific types
-      if (element.tag === 'img') stats.images++;
-      if (element.tag === 'a') stats.links++;
-      if (element.tag === 'form') stats.forms++;
+      if (element.tag === "img") stats.images++;
+      if (element.tag === "a") stats.links++;
+      if (element.tag === "form") stats.forms++;
     });
 
-    logger.info('Element statistics calculated', { url, stats });
+    logger.info("Element statistics calculated", { url, stats });
 
     return stats;
   }
@@ -223,7 +230,7 @@ class ElementScannerService {
         await browser.close();
       }
     } catch (error) {
-      logger.warn('Error during cleanup', error);
+      logger.warn("Error during cleanup", error);
     }
   }
 }

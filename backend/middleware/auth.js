@@ -83,6 +83,24 @@ function extractBearerToken(req) {
   return token;
 }
 
+function headerValue(req, name) {
+  if (typeof req.get === "function") return req.get(name);
+  const headers = req.headers || {};
+  return headers[name] || headers[name.toLowerCase()];
+}
+
+function isAuthorizedScheduleTick(req) {
+  const secret = process.env.SCHEDULE_TICK_SECRET;
+  if (!secret || req.method !== "POST") return false;
+  const path = `${req.path || ""} ${req.originalUrl || ""}`;
+  if (!path.includes("/api/schedules/tick")) return false;
+  const provided =
+    headerValue(req, "x-schedule-secret") ||
+    req.body?.secret ||
+    req.query?.secret;
+  return provided === secret;
+}
+
 /**
  * Requires a valid Supabase session on every API request except public routes.
  * Skipped only in the test environment when Supabase is not configured.
@@ -90,6 +108,10 @@ function extractBearerToken(req) {
 export async function requireAuth(req, res, next) {
   try {
     if (req.method === "OPTIONS") {
+      return next();
+    }
+
+    if (isAuthorizedScheduleTick(req)) {
       return next();
     }
 

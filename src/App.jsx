@@ -18,6 +18,7 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Analyzer = lazy(() => import("./pages/Analyzer"));
+const Schedules = lazy(() => import("./pages/Schedules"));
 const AIFix = lazy(() => import("./pages/AIFix"));
 const GitHubConfig = lazy(() => import("./pages/GitHubConfig"));
 
@@ -72,6 +73,14 @@ function App() {
                   element={
                     <ProtectedRoute>
                       <Analyzer />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/schedules"
+                  element={
+                    <ProtectedRoute>
+                      <Schedules />
                     </ProtectedRoute>
                   }
                 />

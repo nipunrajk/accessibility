@@ -5,6 +5,7 @@ import axeService from "../../services/analysis/axe.service.js";
 import resultsMerger from "../../services/analysis/results-merger.service.js";
 import pa11yService from "../../services/accessibility/pa11yService.js";
 import keyboardService from "../../services/accessibility/keyboardService.js";
+import advancedAccessibilityService from "../../services/accessibility/advanced-accessibility.service.js";
 import { aiAnalysisService } from "../../services/ai/index.js";
 
 vi.mock("../../services/analysis/lighthouse.service.js");
@@ -12,6 +13,7 @@ vi.mock("../../services/analysis/axe.service.js");
 vi.mock("../../services/analysis/results-merger.service.js");
 vi.mock("../../services/accessibility/pa11yService.js");
 vi.mock("../../services/accessibility/keyboardService.js");
+vi.mock("../../services/accessibility/advanced-accessibility.service.js");
 vi.mock("../../services/ai/index.js");
 vi.mock("../../utils/logger.js");
 
@@ -146,9 +148,16 @@ describe("AnalysisOrchestratorService", () => {
     // Setup default mocks
     lighthouseService.scanWebsite.mockResolvedValue(mockLighthouseResults);
     axeService.analyzePage.mockResolvedValue(mockAxeResults);
+    axeService.analyzeMultiplePages.mockResolvedValue([]);
     axeService.calculateScore.mockReturnValue({ score: 85 });
     pa11yService.analyzePage.mockResolvedValue(mockPa11yResults);
     keyboardService.analyzePage.mockResolvedValue(mockKeyboardResults);
+    lighthouseService.discoverPages.mockResolvedValue(["https://example.com"]);
+    advancedAccessibilityService.analyzePage.mockResolvedValue({
+      issues: [],
+      screenReader: { issueCount: 0 },
+      viewport: { reflowFail: false, smallTargets: 0 },
+    });
     aiAnalysisService.generateInsights.mockResolvedValue(mockAIInsights);
     aiAnalysisService.generateFixes.mockResolvedValue(mockAIFixes);
     resultsMerger.mergeResults.mockReturnValue({
@@ -215,6 +224,9 @@ describe("AnalysisOrchestratorService", () => {
         "https://example.com",
       );
       expect(keyboardService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+      );
+      expect(advancedAccessibilityService.analyzePage).toHaveBeenCalledWith(
         "https://example.com",
       );
       expect(aiAnalysisService.generateInsights).toHaveBeenCalled();
@@ -403,8 +415,141 @@ describe("AnalysisOrchestratorService", () => {
         axe: true,
         pa11y: false,
         keyboard: true,
+        screenReader: true,
+        viewport: true,
+        guided: true,
       });
+      expect(result.standards).toBeDefined();
+      expect(result.coverageLimitations.length).toBeGreaterThan(0);
       expect(result.axeEnabled).toBe(true); // Legacy support
+    });
+
+    it("passes custom axe options into axe-core", async () => {
+      const axeOptions = {
+        tags: ["wcag22aa"],
+        disableRules: ["color-contrast"],
+      };
+
+      await analysisOrchestrator.analyzeWebsite({
+        url: "https://example.com",
+        includeAI: false,
+        includeAxe: true,
+        includePa11y: false,
+        includeKeyboard: false,
+        axeOptions,
+      });
+
+      expect(axeService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+        { axeOptions },
+      );
+    });
+
+    it("passes a scan session to every tool when provided", async () => {
+      const session = {
+        cookies: [{ name: "sid", value: "abc", url: "https://example.com" }],
+      };
+
+      await analysisOrchestrator.analyzeWebsite({
+        url: "https://example.com",
+        includeAI: false,
+        includeAxe: true,
+        includePa11y: true,
+        includeKeyboard: true,
+        session,
+      });
+
+      expect(lighthouseService.scanWebsite).toHaveBeenCalledWith(
+        "https://example.com",
+        expect.any(Function),
+        { session },
+      );
+      expect(axeService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+        {
+          session,
+        },
+      );
+      expect(pa11yService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+        { session },
+      );
+      expect(keyboardService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+        { session },
+      );
+      expect(advancedAccessibilityService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+        { session },
+      );
+    });
+
+    it("runs screen-reader and reflow checks on extra crawled pages", async () => {
+      lighthouseService.discoverPages.mockResolvedValue([
+        "https://example.com",
+        "https://example.com/about",
+      ]);
+      advancedAccessibilityService.analyzePage
+        .mockResolvedValueOnce({
+          url: "https://example.com",
+          issues: [
+            {
+              message: "No main landmark in the accessibility tree",
+              severity: "moderate",
+              wcag: "1.3.1",
+              source: "screen-reader",
+            },
+          ],
+          screenReader: { issueCount: 1 },
+          viewport: { reflowFail: false, smallTargets: 0 },
+        })
+        .mockResolvedValueOnce({
+          url: "https://example.com/about",
+          issues: [
+            {
+              message: "Content does not reflow at 320px width",
+              severity: "serious",
+              wcag: "1.4.10",
+              source: "viewport",
+            },
+          ],
+          screenReader: { issueCount: 0 },
+          viewport: { reflowFail: true, smallTargets: 0 },
+        });
+
+      const result = await analysisOrchestrator.analyzeWebsite({
+        url: "https://example.com",
+        includeAI: false,
+        includeAxe: true,
+        includePa11y: false,
+        includeKeyboard: false,
+      });
+
+      expect(advancedAccessibilityService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com",
+      );
+      expect(advancedAccessibilityService.analyzePage).toHaveBeenCalledWith(
+        "https://example.com/about",
+      );
+      expect(axeService.analyzeMultiplePages).toHaveBeenCalledWith([
+        "https://example.com/about",
+      ]);
+      expect(result.advancedAccessibility.pages).toHaveLength(2);
+      expect(result.advancedAccessibility.viewport.reflowFail).toBe(true);
+      expect(result.advancedAccessibility.viewport.pagesScanned).toBe(2);
+      expect(result.scanStats.scannedUrls).toEqual(
+        expect.arrayContaining([
+          "https://example.com",
+          "https://example.com/about",
+        ]),
+      );
+      expect(
+        result.accessibility.issues.some(
+          (issue) =>
+            issue.pageUrl === "https://example.com/about" &&
+            issue.detectedBy?.includes("viewport"),
+        ),
+      ).toBe(true);
     });
 
     it("should handle Lighthouse failure gracefully", async () => {

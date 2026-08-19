@@ -3,9 +3,16 @@ import axeService from "./axe.service.js";
 import resultsMerger from "./results-merger.service.js";
 import pa11yService from "../accessibility/pa11yService.js";
 import keyboardService from "../accessibility/keyboardService.js";
+import advancedAccessibilityService from "../accessibility/advanced-accessibility.service.js";
+import { buildStandardsEvidence } from "../accessibility/standards-map.service.js";
 import { aiAnalysisService } from "../ai/index.js";
 import logger from "../../utils/logger.js";
 import { createInternalError } from "../../utils/errorHandler.js";
+import {
+  buildToolOptions,
+  hasScanSession,
+  toPublicSession,
+} from "../../utils/scan-session.js";
 
 /**
  * Analysis Orchestrator Service
@@ -31,6 +38,8 @@ class AnalysisOrchestratorService {
       includeAxe = true,
       includePa11y = true,
       includeKeyboard = true,
+      axeOptions = null,
+      session = null,
       onProgress,
     } = options;
 
@@ -40,6 +49,7 @@ class AnalysisOrchestratorService {
       includeAxe,
       includePa11y,
       includeKeyboard,
+      hasSession: Boolean(session),
     });
 
     try {
@@ -55,7 +65,11 @@ class AnalysisOrchestratorService {
 
       let scanResults = null;
       try {
-        scanResults = await this._runLighthouseAnalysis(url, onProgress);
+        scanResults = await this._runLighthouseAnalysis(
+          url,
+          onProgress,
+          session,
+        );
       } catch (e) {
         logger.error("Lighthouse failed", e);
         toolErrors.lighthouse = e.message;
@@ -73,7 +87,7 @@ class AnalysisOrchestratorService {
           progress: 10,
         });
         try {
-          axeResults = await this._runAxeAnalysis(url);
+          axeResults = await this._runAxeAnalysis(url, axeOptions, session);
         } catch (e) {
           logger.error("Axe failed", e);
           toolErrors.axe = e.message;
@@ -92,7 +106,7 @@ class AnalysisOrchestratorService {
           progress: 15,
         });
         try {
-          pa11yResults = await this._runPa11yAnalysis(url);
+          pa11yResults = await this._runPa11yAnalysis(url, session);
         } catch (e) {
           logger.error("Pa11y failed", e);
           toolErrors.pa11y = e.message;
@@ -111,7 +125,7 @@ class AnalysisOrchestratorService {
           progress: 20,
         });
         try {
-          keyboardResults = await this._runKeyboardAnalysis(url);
+          keyboardResults = await this._runKeyboardAnalysis(url, session);
         } catch (e) {
           logger.error("Keyboard analysis failed", e);
           toolErrors.keyboard = e.message;
@@ -121,6 +135,74 @@ class AnalysisOrchestratorService {
             warning: true,
           });
         }
+      }
+
+      let extraUrls = [];
+      try {
+        extraUrls = await this._discoverExtraPages(url, scanResults, session);
+      } catch (e) {
+        logger.warn("Multi-page crawl skipped", { error: e.message });
+        toolErrors.crawl = e.message;
+      }
+
+      if (includeAxe && axeResults && extraUrls.length > 0) {
+        try {
+          this._sendProgress(onProgress, {
+            message: `Scanning ${extraUrls.length} additional page(s) with axe-core...`,
+            progress: 35,
+          });
+          const extraAxeOpts = buildToolOptions(
+            session,
+            axeOptions ? { axeOptions } : {},
+          );
+          const extraAxe = extraAxeOpts
+            ? await axeService.analyzeMultiplePages(extraUrls, extraAxeOpts)
+            : await axeService.analyzeMultiplePages(extraUrls);
+          axeResults = this._mergeAxePageResults(axeResults, extraAxe);
+        } catch (e) {
+          logger.warn("Multi-page axe crawl skipped", { error: e.message });
+          toolErrors.crawl = e.message;
+        }
+      }
+
+      let advancedResults = null;
+      const advancedUrls = [url, ...extraUrls];
+      try {
+        this._sendProgress(onProgress, {
+          message:
+            advancedUrls.length > 1
+              ? `Running screen-reader, guided, and viewport checks on ${advancedUrls.length} pages...`
+              : "Running screen-reader tree, guided, and viewport checks...",
+          progress: 38,
+        });
+        const pageResults = [];
+        const advancedErrors = [];
+        const advancedOpts = buildToolOptions(session);
+        for (const pageUrl of advancedUrls) {
+          try {
+            pageResults.push(
+              advancedOpts
+                ? await advancedAccessibilityService.analyzePage(
+                    pageUrl,
+                    advancedOpts,
+                  )
+                : await advancedAccessibilityService.analyzePage(pageUrl),
+            );
+          } catch (e) {
+            logger.warn("Advanced accessibility audit failed for page", {
+              url: pageUrl,
+              error: e.message,
+            });
+            advancedErrors.push(`${pageUrl}: ${e.message}`);
+          }
+        }
+        advancedResults = this._mergeAdvancedPageResults(pageResults);
+        if (advancedErrors.length) {
+          toolErrors.advanced = advancedErrors.join("; ");
+        }
+      } catch (e) {
+        logger.error("Advanced accessibility audits failed", e);
+        toolErrors.advanced = e.message;
       }
 
       const parallelAnalysisTime = Date.now() - startTime;
@@ -159,10 +241,23 @@ class AnalysisOrchestratorService {
 
         logger.success("Combined analysis completed", {
           lighthouseScore: mainResults.accessibility?.score,
-          axeScore: axeService.calculateScore(axeResults).score,
+          axeScore: axeResults
+            ? axeService.calculateScore(axeResults).score
+            : null,
           pa11yScore: pa11yResults?.score?.score,
           combinedScore: finalResults.scores?.combined,
         });
+      }
+
+      if (!finalResults.accessibility) {
+        finalResults.accessibility = {
+          score: 0,
+          issues: [],
+          summary: { total: 0, bySource: {} },
+        };
+      }
+      if (!Array.isArray(finalResults.accessibility.issues)) {
+        finalResults.accessibility.issues = [];
       }
 
       // Add keyboard issues to accessibility.issues array
@@ -199,23 +294,86 @@ class AnalysisOrchestratorService {
         finalResults.keyboard = keyboardResults;
       }
 
+      if (advancedResults && finalResults.accessibility) {
+        const { convertSupplementalIssueToCommon } =
+          await import("../../utils/transformers.js");
+        const extraIssues = (advancedResults.issues || []).map(
+          convertSupplementalIssueToCommon,
+        );
+        if (extraIssues.length) {
+          finalResults.accessibility.issues = [
+            ...(finalResults.accessibility.issues || []),
+            ...extraIssues,
+          ];
+          if (finalResults.accessibility.summary) {
+            finalResults.accessibility.summary.total =
+              finalResults.accessibility.issues.length;
+            finalResults.accessibility.summary.bySource = {
+              ...(finalResults.accessibility.summary.bySource || {}),
+              screenReader: extraIssues.filter((i) =>
+                i.detectedBy?.includes("screen-reader"),
+              ).length,
+              guided: extraIssues.filter((i) =>
+                i.detectedBy?.includes("guided-test"),
+              ).length,
+              viewport: extraIssues.filter((i) =>
+                i.detectedBy?.includes("viewport"),
+              ).length,
+            };
+          }
+        }
+        finalResults.advancedAccessibility = {
+          screenReader: advancedResults.screenReader,
+          viewport: advancedResults.viewport,
+          pages: advancedResults.pages,
+        };
+      }
+
+      const standards = buildStandardsEvidence(
+        finalResults.accessibility?.issues || [],
+      );
+
       // (Pa11y is now merged above along with Axe)
 
       // Build base response with all accessibility data
+      const scannedUrls = [
+        ...new Set(
+          [
+            ...(scanResults?.urls?.map((u) => u.url) || []),
+            url,
+            ...extraUrls,
+          ].filter(Boolean),
+        ),
+      ];
+
       const baseResponse = {
         ...finalResults,
+        standards,
+        coverageLimitations: standards.limitations,
         scanStats: {
-          pagesScanned: scanResults?.stats?.pagesScanned || 0,
-          totalPages: scanResults?.stats?.totalPages || 0,
-          scannedUrls: scanResults?.urls?.map((u) => u.url) || [],
+          pagesScanned: Math.max(
+            scanResults?.stats?.pagesScanned || 0,
+            scannedUrls.length,
+          ),
+          totalPages: Math.max(
+            scanResults?.stats?.totalPages || 0,
+            scannedUrls.length,
+          ),
+          scannedUrls,
         },
         toolsEnabled: {
           axe: includeAxe,
           pa11y: includePa11y,
           keyboard: includeKeyboard,
+          screenReader: true,
+          viewport: true,
+          guided: true,
         },
-        // Legacy support
         axeEnabled: includeAxe,
+        axeOptions: axeOptions || undefined,
+        ...(hasScanSession(session)
+          ? { session: toPublicSession(session) }
+          : {}),
       };
 
       this._sendProgress(onProgress, {
@@ -271,7 +429,7 @@ class AnalysisOrchestratorService {
    * Run Lighthouse analysis
    * @private
    */
-  async _runLighthouseAnalysis(url, onProgress) {
+  async _runLighthouseAnalysis(url, onProgress, session = null) {
     logger.info("Running Lighthouse analysis", { url });
 
     const sendProgress = (progress) => {
@@ -279,7 +437,10 @@ class AnalysisOrchestratorService {
     };
 
     try {
-      const results = await lighthouseService.scanWebsite(url, sendProgress);
+      const opts = buildToolOptions(session);
+      const results = opts
+        ? await lighthouseService.scanWebsite(url, sendProgress, opts)
+        : await lighthouseService.scanWebsite(url, sendProgress);
 
       logger.success("Lighthouse analysis completed", {
         pagesScanned: results.stats.pagesScanned,
@@ -299,10 +460,13 @@ class AnalysisOrchestratorService {
    * Run Axe-Core analysis
    * @private
    */
-  async _runAxeAnalysis(url) {
+  async _runAxeAnalysis(url, axeOptions = null, session = null) {
     logger.info("Running Axe-Core analysis", { url });
 
-    const results = await axeService.analyzePage(url);
+    const opts = buildToolOptions(session, axeOptions ? { axeOptions } : {});
+    const results = opts
+      ? await axeService.analyzePage(url, opts)
+      : await axeService.analyzePage(url);
 
     logger.success("Axe-Core analysis completed", {
       violations: results.violations.length,
@@ -315,10 +479,13 @@ class AnalysisOrchestratorService {
    * Run Pa11y analysis
    * @private
    */
-  async _runPa11yAnalysis(url) {
+  async _runPa11yAnalysis(url, session = null) {
     logger.info("Running Pa11y analysis", { url });
 
-    const results = await pa11yService.analyzePage(url);
+    const opts = buildToolOptions(session);
+    const results = opts
+      ? await pa11yService.analyzePage(url, opts)
+      : await pa11yService.analyzePage(url);
 
     logger.success("Pa11y analysis completed", {
       issues: results.summary.total,
@@ -332,10 +499,13 @@ class AnalysisOrchestratorService {
    * Run Keyboard accessibility analysis
    * @private
    */
-  async _runKeyboardAnalysis(url) {
+  async _runKeyboardAnalysis(url, session = null) {
     logger.info("Running keyboard accessibility analysis", { url });
 
-    const results = await keyboardService.analyzePage(url);
+    const opts = buildToolOptions(session);
+    const results = opts
+      ? await keyboardService.analyzePage(url, opts)
+      : await keyboardService.analyzePage(url);
 
     logger.success("Keyboard analysis completed", {
       score: results.score.score,
@@ -343,6 +513,105 @@ class AnalysisOrchestratorService {
     });
 
     return results;
+  }
+
+  /**
+   * Discover extra same-origin pages when Lighthouse only scanned the start URL.
+   * @private
+   */
+  async _discoverExtraPages(startUrl, scanResults, session = null) {
+    const already = new Set(
+      (scanResults?.urls || []).map((entry) => entry.url),
+    );
+    already.add(startUrl);
+
+    const maxPages = Math.min(
+      parseInt(process.env.MAX_PAGES_TO_SCAN, 10) || 5,
+      8,
+    );
+    if (maxPages <= 1) return [];
+
+    if (already.size >= maxPages) {
+      return [...already].filter((pageUrl) => pageUrl !== startUrl);
+    }
+
+    if (typeof lighthouseService.discoverPages !== "function") {
+      return [];
+    }
+
+    const discovered = session
+      ? await lighthouseService.discoverPages(startUrl, maxPages, session)
+      : await lighthouseService.discoverPages(startUrl, maxPages);
+    return (discovered || []).filter((pageUrl) => pageUrl !== startUrl);
+  }
+
+  /**
+   * @private
+   */
+  _mergeAxePageResults(primary, extras = []) {
+    if (!primary) return primary;
+
+    const extraViolations = [];
+    const extraIncomplete = [];
+    const extraPasses = [];
+
+    for (const pageResult of extras) {
+      if (!pageResult || pageResult.success === false) continue;
+      for (const violation of pageResult.violations || []) {
+        extraViolations.push({
+          ...violation,
+          nodes: (violation.nodes || []).map((node) => ({
+            ...node,
+            pageUrl: pageResult.url,
+          })),
+        });
+      }
+      extraIncomplete.push(...(pageResult.incomplete || []));
+      extraPasses.push(...(pageResult.passes || []));
+    }
+
+    return {
+      ...primary,
+      violations: [...(primary.violations || []), ...extraViolations],
+      incomplete: [...(primary.incomplete || []), ...extraIncomplete],
+      passes: [...(primary.passes || []), ...extraPasses],
+    };
+  }
+
+  /**
+   * Combine screen-reader / reflow results from multiple pages.
+   * @private
+   */
+  _mergeAdvancedPageResults(pageResults = []) {
+    const pages = pageResults.filter(Boolean);
+    const issues = pages.flatMap((page) =>
+      (page.issues || []).map((issue) => ({
+        ...issue,
+        pageUrl: issue.pageUrl || page.url,
+      })),
+    );
+
+    return {
+      issues,
+      pages: pages.map((page) => ({
+        url: page.url,
+        issueCount: page.issues?.length || 0,
+        screenReader: page.screenReader,
+        viewport: page.viewport,
+      })),
+      screenReader: {
+        issueCount: issues.filter((issue) => issue.source === "screen-reader")
+          .length,
+      },
+      viewport: {
+        reflowFail: pages.some((page) => page.viewport?.reflowFail),
+        smallTargets: pages.reduce(
+          (count, page) => count + (page.viewport?.smallTargets || 0),
+          0,
+        ),
+        pagesScanned: pages.length,
+      },
+    };
   }
 
   /**

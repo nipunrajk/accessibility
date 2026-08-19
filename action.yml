@@ -25,6 +25,22 @@ inputs:
     description: 'Run Puppeteer keyboard accessibility testing. (default: true)'
     required: false
     default: 'true'
+  axe-tags:
+    description: 'Comma-separated axe tags (e.g. wcag22aa,best-practice,section508).'
+    required: false
+    default: ''
+  axe-rules:
+    description: 'Comma-separated axe rule IDs to run exclusively.'
+    required: false
+    default: ''
+  axe-disable:
+    description: 'Comma-separated axe rule IDs to skip.'
+    required: false
+    default: ''
+  axe-exclude:
+    description: 'Comma-separated CSS selectors to exclude from axe.'
+    required: false
+    default: ''
   fail-on-perf:
     description: 'Exits with error if Performance score is below this threshold (0-100).'
     required: false
@@ -93,6 +109,10 @@ runs:
           $AXE_FLAG \
           $PA11Y_FLAG \
           $KEYBOARD_FLAG \
+          --axe-tags "${{ inputs.axe-tags }}" \
+          --axe-rules "${{ inputs.axe-rules }}" \
+          --axe-disable "${{ inputs.axe-disable }}" \
+          --axe-exclude "${{ inputs.axe-exclude }}" \
           --fail-on-perf "${{ inputs.fail-on-perf }}" \
           --fail-on-a11y "${{ inputs.fail-on-a11y }}" \
           --fail-on-best-practices "${{ inputs.fail-on-best-practices }}" \

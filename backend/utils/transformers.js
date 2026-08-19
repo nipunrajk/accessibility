@@ -1,5 +1,3 @@
-import logger from './logger.js';
-
 /**
  * Common data transformation utilities
  * Provides reusable functions for transforming and formatting data
@@ -36,11 +34,11 @@ export function mapImpactToScore(impact) {
  * @returns {string} Letter grade (A-F)
  */
 export function getGrade(score) {
-  if (score >= 90) return 'A';
-  if (score >= 80) return 'B';
-  if (score >= 70) return 'C';
-  if (score >= 60) return 'D';
-  return 'F';
+  if (score >= 90) return "A";
+  if (score >= 80) return "B";
+  if (score >= 70) return "C";
+  if (score >= 60) return "D";
+  return "F";
 }
 
 /**
@@ -53,7 +51,7 @@ export function getGrade(score) {
 export function calculateWeightedScore(
   violations = [],
   incomplete = [],
-  passes = []
+  passes = [],
 ) {
   let totalWeight = 0;
   let violationWeight = 0;
@@ -108,17 +106,42 @@ export function extractWCAGCriteria(tags) {
  */
 export function extractWCAGLevel(tags) {
   if (
-    tags.some((tag) => tag.includes('wcag2aaa') || tag.includes('wcag21aaa'))
+    tags.some(
+      (tag) =>
+        tag.includes("wcag2aaa") ||
+        tag.includes("wcag21aaa") ||
+        tag.includes("wcag22aaa"),
+    )
   ) {
-    return 'AAA';
+    return "AAA";
   }
-  if (tags.some((tag) => tag.includes('wcag2aa') || tag.includes('wcag21aa'))) {
-    return 'AA';
+  if (
+    tags.some(
+      (tag) =>
+        tag.includes("wcag2aa") ||
+        tag.includes("wcag21aa") ||
+        tag.includes("wcag22aa"),
+    )
+  ) {
+    return "AA";
   }
-  if (tags.some((tag) => tag.includes('wcag2a') || tag.includes('wcag21a'))) {
-    return 'A';
+  if (
+    tags.some(
+      (tag) =>
+        tag === "wcag2a" ||
+        tag === "wcag21a" ||
+        tag === "wcag22a" ||
+        tag.includes("wcag2a") ||
+        tag.includes("wcag21a") ||
+        tag.includes("wcag22a"),
+    )
+  ) {
+    return "A";
   }
-  return 'Unknown';
+  if (tags.some((tag) => tag === "section508" || tag === "EN-301-549")) {
+    return "AA";
+  }
+  return "Unknown";
 }
 
 /**
@@ -128,12 +151,12 @@ export function extractWCAGLevel(tags) {
  */
 export function convertAxeViolationToIssue(violation) {
   return {
-    type: 'accessibility',
+    type: "accessibility",
     title: violation.help,
     description: violation.description,
     severity: violation.impact,
     impact: mapImpactToScore(violation.impact),
-    detectedBy: ['axe-core'],
+    detectedBy: ["axe-core"],
     wcagCriteria: extractWCAGCriteria(violation.tags),
     wcagLevel: extractWCAGLevel(violation.tags),
     helpUrl: violation.helpUrl,
@@ -163,12 +186,12 @@ export function convertAxeViolationToIssue(violation) {
  */
 export function convertAxeIncompleteToIssue(item) {
   return {
-    type: 'accessibility',
+    type: "accessibility",
     title: `${item.help} (Needs Manual Review)`,
     description: item.description,
-    severity: 'moderate',
+    severity: "moderate",
     impact: 50,
-    detectedBy: ['axe-core'],
+    detectedBy: ["axe-core"],
     requiresManualCheck: true,
     wcagCriteria: extractWCAGCriteria(item.tags),
     wcagLevel: extractWCAGLevel(item.tags),
@@ -199,18 +222,18 @@ export function convertAxeIncompleteToIssue(item) {
 export function convertPa11yIssueToCommon(issue) {
   // Map Pa11y type to severity
   const severityMap = {
-    error: 'critical',
-    warning: 'serious',
-    notice: 'moderate',
+    error: "critical",
+    warning: "serious",
+    notice: "moderate",
   };
 
   return {
-    type: 'accessibility',
+    type: "accessibility",
     title: issue.message,
     description: issue.message,
-    severity: severityMap[issue.type] || 'moderate',
-    impact: issue.type === 'error' ? 90 : issue.type === 'warning' ? 70 : 50,
-    detectedBy: ['pa11y'],
+    severity: severityMap[issue.type] || "moderate",
+    impact: issue.type === "error" ? 90 : issue.type === "warning" ? 70 : 50,
+    detectedBy: ["pa11y"],
     wcagCriteria: issue.wcagCriteria ? [issue.wcagCriteria] : [],
     wcagLevel: issue.wcagLevel,
     selector: issue.selector,
@@ -233,19 +256,19 @@ export function convertPa11yIssueToCommon(issue) {
  */
 export function convertKeyboardIssueToCommon(issue) {
   return {
-    type: 'accessibility',
+    type: "accessibility",
     title: issue.message,
     description: issue.details || issue.message,
     severity: issue.severity,
     impact:
-      issue.severity === 'critical'
+      issue.severity === "critical"
         ? 90
-        : issue.severity === 'serious'
-        ? 70
-        : 50,
-    detectedBy: ['keyboard'],
+        : issue.severity === "serious"
+          ? 70
+          : 50,
+    detectedBy: ["keyboard"],
     wcagCriteria: [issue.wcag],
-    wcagLevel: 'AA', // Most keyboard issues are Level A or AA
+    wcagLevel: issue.wcagLevel || "AA", // Most keyboard issues are Level A or AA
     selector: issue.selector,
     element: issue.element,
     text: issue.text,
@@ -260,6 +283,20 @@ export function convertKeyboardIssueToCommon(issue) {
 }
 
 /**
+ * Convert supplemental audit issues (screen-reader tree, guided, viewport).
+ * @param {Object} issue
+ * @returns {Object}
+ */
+export function convertSupplementalIssueToCommon(issue) {
+  return {
+    ...convertKeyboardIssueToCommon(issue),
+    detectedBy: [issue.source || "supplemental"],
+    wcagLevel: issue.wcagLevel || "AA",
+    pageUrl: issue.pageUrl,
+  };
+}
+
+/**
  * Deduplicate issues from multiple sources
  * @param {Array<Object>} issues - Array of issue objects
  * @returns {Array<Object>} Deduplicated array of issues
@@ -269,7 +306,7 @@ export function deduplicateIssues(issues) {
 
   issues.forEach((issue) => {
     // Create unique key based on title and selector
-    const key = `${issue.title}-${issue.selector || 'no-selector'}`;
+    const key = `${issue.title}-${issue.selector || "no-selector"}-${issue.pageUrl || ""}`;
 
     if (issueMap.has(key)) {
       // Merge detectedBy arrays
@@ -301,10 +338,10 @@ export function deduplicateIssues(issues) {
 export function calculateIssueSummary(issues) {
   return {
     total: issues.length,
-    critical: issues.filter((i) => i.severity === 'critical').length,
-    serious: issues.filter((i) => i.severity === 'serious').length,
-    moderate: issues.filter((i) => i.severity === 'moderate').length,
-    minor: issues.filter((i) => i.severity === 'minor').length,
+    critical: issues.filter((i) => i.severity === "critical").length,
+    serious: issues.filter((i) => i.severity === "serious").length,
+    moderate: issues.filter((i) => i.severity === "moderate").length,
+    minor: issues.filter((i) => i.severity === "minor").length,
   };
 }
 
@@ -314,9 +351,9 @@ export function calculateIssueSummary(issues) {
  * @returns {Object} WCAG compliance summary
  */
 export function calculateWCAGCompliance(issues) {
-  const levelA = issues.filter((i) => i.wcagLevel === 'A');
-  const levelAA = issues.filter((i) => i.wcagLevel === 'AA');
-  const levelAAA = issues.filter((i) => i.wcagLevel === 'AAA');
+  const levelA = issues.filter((i) => i.wcagLevel === "A");
+  const levelAA = issues.filter((i) => i.wcagLevel === "AA");
+  const levelAAA = issues.filter((i) => i.wcagLevel === "AAA");
 
   return {
     A: {
@@ -346,15 +383,15 @@ export function calculateWCAGCompliance(issues) {
  */
 function determineCompliantLevel(levelA, levelAA, levelAAA) {
   if (levelA.length === 0 && levelAA.length === 0 && levelAAA.length === 0) {
-    return 'AAA';
+    return "AAA";
   }
   if (levelA.length === 0 && levelAA.length === 0) {
-    return 'AA';
+    return "AA";
   }
   if (levelA.length === 0) {
-    return 'A';
+    return "A";
   }
-  return 'Non-compliant';
+  return "Non-compliant";
 }
 
 /**
@@ -407,18 +444,18 @@ export function categorizeByPrinciple(violations) {
       return;
     }
 
-    const principle = criteria.split('.')[0];
+    const principle = criteria.split(".")[0];
     switch (principle) {
-      case '1':
+      case "1":
         principles.perceivable.push(violation);
         break;
-      case '2':
+      case "2":
         principles.operable.push(violation);
         break;
-      case '3':
+      case "3":
         principles.understandable.push(violation);
         break;
-      case '4':
+      case "4":
         principles.robust.push(violation);
         break;
       default:
@@ -436,10 +473,10 @@ export function categorizeByPrinciple(violations) {
  */
 export function categorizeByImpact(violations) {
   return {
-    critical: violations.filter((v) => v.impact === 'critical'),
-    serious: violations.filter((v) => v.impact === 'serious'),
-    moderate: violations.filter((v) => v.impact === 'moderate'),
-    minor: violations.filter((v) => v.impact === 'minor'),
+    critical: violations.filter((v) => v.impact === "critical"),
+    serious: violations.filter((v) => v.impact === "serious"),
+    moderate: violations.filter((v) => v.impact === "moderate"),
+    minor: violations.filter((v) => v.impact === "minor"),
   };
 }
 
@@ -451,6 +488,7 @@ export default {
   extractWCAGLevel,
   convertAxeViolationToIssue,
   convertAxeIncompleteToIssue,
+  convertSupplementalIssueToCommon,
   deduplicateIssues,
   calculateIssueSummary,
   calculateWCAGCompliance,
