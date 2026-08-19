@@ -1,5 +1,9 @@
 import logger from "../utils/logger.js";
-import { UnauthorizedError, ServiceUnavailableError } from "./errorHandler.js";
+import {
+  UnauthorizedError,
+  ServiceUnavailableError,
+  RateLimitError,
+} from "./errorHandler.js";
 
 function getSupabaseConfig() {
   const url = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
@@ -11,6 +15,8 @@ function getSupabaseConfig() {
 
 /**
  * Validates a Supabase JWT by calling the Auth user endpoint.
+ * Distinguishes invalid/expired tokens from Auth service failures so
+ * callers do not report outages as 401s.
  * @param {string} token
  * @returns {Promise<{ configured: boolean, user: object | null }>}
  */
@@ -21,20 +27,51 @@ export async function verifySupabaseToken(token) {
     return { configured: false, user: null };
   }
 
-  const response = await fetch(`${url}/auth/v1/user`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: anonKey,
-    },
-    signal: AbortSignal.timeout(5000),
-  });
+  try {
+    const response = await fetch(`${url}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: anonKey,
+      },
+      signal: AbortSignal.timeout(5000),
+    });
 
-  if (!response.ok) {
-    return { configured: true, user: null };
+    if (response.ok) {
+      const user = await response.json();
+      return { configured: true, user };
+    }
+
+    if (response.status === 429) {
+      throw new RateLimitError(
+        "Authentication service is rate-limited. Please try again shortly.",
+      );
+    }
+
+    // 4xx (except 429) means the token itself was rejected.
+    if (response.status >= 400 && response.status < 500) {
+      return { configured: true, user: null };
+    }
+
+    throw new ServiceUnavailableError(
+      "Authentication service is temporarily unavailable",
+    );
+  } catch (error) {
+    if (
+      error instanceof ServiceUnavailableError ||
+      error instanceof RateLimitError
+    ) {
+      throw error;
+    }
+
+    logger.warn("Supabase auth verification failed", {
+      name: error.name,
+      message: error.message,
+      code: error.code,
+    });
+    throw new ServiceUnavailableError(
+      "Authentication service is temporarily unavailable",
+    );
   }
-
-  const user = await response.json();
-  return { configured: true, user };
 }
 
 function extractBearerToken(req) {

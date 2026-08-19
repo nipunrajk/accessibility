@@ -197,37 +197,33 @@ function setupAI(providerName, apiKey, model) {
   const finalModel = model || provider.defaultModel;
 
   try {
-    // Setup frontend .env
-    const frontendConfig = `# AI Configuration - Auto-generated
-VITE_AI_PROVIDER=${providerName}
-VITE_AI_API_KEY=${apiKey || ''}
-VITE_AI_MODEL=${finalModel}
-
-# API Configuration
-VITE_API_URL=http://localhost:3001
-`;
-
-    fs.writeFileSync(frontendEnvPath, frontendConfig);
-    console.log(`✅ Frontend configured: ${frontendEnvPath}`);
-
-    // Setup backend .env
-    const backendConfig = `# AI Configuration - Auto-generated
-AI_PROVIDER=${providerName}
-AI_API_KEY=${apiKey || ''}
-AI_MODEL=${finalModel}
-
-# Server Configuration
+    // AI keys belong only on the backend. Never write them to a VITE_* file.
+    let envContent = fs.existsSync(backendEnvPath)
+      ? fs.readFileSync(backendEnvPath, "utf8")
+      : `# Server Configuration
 PORT=3001
 NODE_ENV=development
 `;
 
-    // Create backend directory if it doesn't exist
+    const upsert = (content, key, value) => {
+      const line = `${key}=${value}`;
+      const pattern = new RegExp(`^${key}=.*$`, "m");
+      if (pattern.test(content)) {
+        return content.replace(pattern, line);
+      }
+      return `${content.trimEnd()}\n${line}\n`;
+    };
+
+    envContent = upsert(envContent, "AI_PROVIDER", providerName);
+    envContent = upsert(envContent, "AI_API_KEY", apiKey || "");
+    envContent = upsert(envContent, "AI_MODEL", finalModel);
+
     const backendDir = path.dirname(backendEnvPath);
     if (!fs.existsSync(backendDir)) {
       fs.mkdirSync(backendDir, { recursive: true });
     }
 
-    fs.writeFileSync(backendEnvPath, backendConfig);
+    fs.writeFileSync(backendEnvPath, envContent);
     console.log(`✅ Backend configured: ${backendEnvPath}`);
 
     console.log(`\n🎉 Successfully configured ${provider.name}!`);

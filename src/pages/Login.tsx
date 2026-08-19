@@ -6,7 +6,6 @@ import { useAuthCallbackError } from '../hooks/useAuthCallbackError.js';
 import Button from '../components/common/Button.tsx';
 import Input from '../components/common/Input.tsx';
 import Label from '../components/common/Label.tsx';
-import Badge from '../components/common/Badge.tsx';
 import OAuthButtons from '../components/auth/OAuthButtons.tsx';
 import AuthError from '../components/auth/AuthError.tsx';
 
@@ -236,7 +235,7 @@ function Login() {
         <div className='flex items-center gap-6 text-sm text-muted-foreground'>
           <div className='flex items-center gap-2'>
             <ShieldIcon />
-            <span>SOC 2 Certified</span>
+            <span>WCAG-focused audits</span>
           </div>
           <div className='flex items-center gap-2'>
             <CheckCircleIcon />
@@ -358,20 +357,9 @@ function Login() {
 
           {/* Trusted By Section */}
           <div className='mt-8 pt-6 border-t'>
-            <p className='text-xs text-muted-foreground text-center mb-3'>
-              Trusted by over 10,000+ developers
+            <p className='text-xs text-muted-foreground text-center'>
+              FastFix audits accessibility, performance, and SEO in one scan.
             </p>
-            <div className='flex justify-center items-center gap-6 opacity-50'>
-              <Badge variant='outline' className='font-normal'>
-                Vercel
-              </Badge>
-              <Badge variant='outline' className='font-normal'>
-                GitHub
-              </Badge>
-              <Badge variant='outline' className='font-normal'>
-                Linear
-              </Badge>
-            </div>
           </div>
         </div>
       </div>

@@ -3,9 +3,9 @@
  * Handles all GitHub-related API calls
  */
 
-import apiService from './api.service.js';
-import logger from '../../utils/logger.js';
-import { createGitHubError } from '../../utils/errorHandler.js';
+import apiService from "./api.service.js";
+import logger from "../../utils/logger.js";
+import { createGitHubError } from "../../utils/errorHandler.js";
 
 /**
  * @typedef {Object} GitHubConfig
@@ -52,26 +52,26 @@ class GitHubAPI {
     try {
       const { githubToken, owner, repo } = config;
 
-      logger.info('Connecting to GitHub repository', { owner, repo });
+      logger.info("Connecting to GitHub repository", { owner, repo });
 
-      const response = await this.api.post('/api/github/connect', {
-        code: githubToken,
+      const response = await this.api.post("/api/github/connect", {
+        githubToken,
         owner,
         repo,
       });
 
       if (response && response.success) {
-        logger.success('GitHub connection successful', { owner, repo });
+        logger.success("GitHub connection successful", { owner, repo });
         return response;
       }
 
-      throw new Error(response?.message || 'Failed to connect to GitHub');
+      throw new Error(response?.message || "Failed to connect to GitHub");
     } catch (error) {
-      const githubError = createGitHubError('GitHub connection failed', error, {
+      const githubError = createGitHubError("GitHub connection failed", error, {
         owner: config.owner,
         repo: config.repo,
       });
-      logger.error('GitHub connection failed', error, {
+      logger.error("GitHub connection failed", error, {
         owner: config.owner,
         repo: config.repo,
       });
@@ -91,20 +91,20 @@ class GitHubAPI {
    */
   async getConfig() {
     try {
-      logger.debug('Fetching GitHub configuration');
+      logger.debug("Fetching GitHub configuration");
 
-      const response = await this.api.get('/api/github/config', {
+      const response = await this.api.get("/api/github/config", {
         skipRetry: true,
       });
 
       if (response && response.config) {
-        logger.debug('GitHub configuration retrieved');
+        logger.debug("GitHub configuration retrieved");
         return response.config;
       }
 
       return null;
     } catch (error) {
-      logger.debug('No GitHub configuration found', { error: error.message });
+      logger.debug("No GitHub configuration found", { error: error.message });
       return null;
     }
   }
@@ -128,13 +128,13 @@ class GitHubAPI {
     try {
       const { githubToken, owner, repo, issues, suggestion } = options;
 
-      logger.info('Applying fixes to GitHub repository', {
+      logger.info("Applying fixes to GitHub repository", {
         owner,
         repo,
         issueCount: issues?.length || 0,
       });
 
-      const response = await this.api.post('/api/github/apply-fixes', {
+      const response = await this.api.post("/api/github/apply-fixes", {
         githubToken,
         owner,
         repo,
@@ -143,20 +143,20 @@ class GitHubAPI {
       });
 
       if (response && response.success) {
-        logger.success('Fixes applied to GitHub repository', {
+        logger.success("Fixes applied to GitHub repository", {
           owner,
           repo,
         });
         return response;
       }
 
-      throw new Error(response?.message || 'Failed to apply fixes');
+      throw new Error(response?.message || "Failed to apply fixes");
     } catch (error) {
-      const githubError = createGitHubError('Failed to apply fixes', error, {
+      const githubError = createGitHubError("Failed to apply fixes", error, {
         owner: options.owner,
         repo: options.repo,
       });
-      logger.error('Failed to apply fixes to GitHub', error, {
+      logger.error("Failed to apply fixes to GitHub", error, {
         owner: options.owner,
         repo: options.repo,
       });
@@ -181,33 +181,33 @@ class GitHubAPI {
     try {
       const { githubToken, owner, repo } = config;
 
-      logger.info('Analyzing GitHub repository', { owner, repo });
+      logger.info("Analyzing GitHub repository", { owner, repo });
 
-      const response = await this.api.post('/api/github/analyze', {
+      const response = await this.api.post("/api/github/analyze", {
         githubToken,
         owner,
         repo,
       });
 
       if (response) {
-        logger.success('GitHub repository analysis completed', {
+        logger.success("GitHub repository analysis completed", {
           owner,
           repo,
         });
         return response;
       }
 
-      throw new Error('Failed to analyze repository');
+      throw new Error("Failed to analyze repository");
     } catch (error) {
       const githubError = createGitHubError(
-        'Repository analysis failed',
+        "Repository analysis failed",
         error,
         {
           owner: config.owner,
           repo: config.repo,
-        }
+        },
       );
-      logger.error('GitHub repository analysis failed', error, {
+      logger.error("GitHub repository analysis failed", error, {
         owner: config.owner,
         repo: config.repo,
       });
@@ -228,17 +228,17 @@ class GitHubAPI {
    */
   async validateToken(token) {
     try {
-      logger.debug('Validating GitHub token');
+      logger.debug("Validating GitHub token");
 
       const response = await this.api.post(
-        '/api/github/validate-token',
+        "/api/github/validate-token",
         { token },
-        { skipRetry: true }
+        { skipRetry: true },
       );
 
       return response && response.valid === true;
     } catch (error) {
-      logger.debug('GitHub token validation failed', { error: error.message });
+      logger.debug("GitHub token validation failed", { error: error.message });
       return false;
     }
   }

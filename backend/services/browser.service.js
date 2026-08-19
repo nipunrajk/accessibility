@@ -1,7 +1,7 @@
-import puppeteer from 'puppeteer';
-import logger from '../utils/logger.js';
+import puppeteer from "puppeteer";
+import logger from "../utils/logger.js";
 
-const BROWSERCAT_WS = 'wss://api.browsercat.com/connect';
+const BROWSERCAT_WS = "wss://api.browsercat.com/connect";
 const BROWSERCAT_API_KEY = process.env.BROWSERCAT_API_KEY;
 
 /**
@@ -19,37 +19,36 @@ const BROWSERCAT_API_KEY = process.env.BROWSERCAT_API_KEY;
  */
 export async function getBrowser() {
   if (BROWSERCAT_API_KEY) {
-    logger.info('Connecting to BrowserCat remote browser');
-    const keyPrefix = BROWSERCAT_API_KEY ? BROWSERCAT_API_KEY.substring(0, 4) + '...' : 'NONE';
-    console.log(`[DEBUG] Attempting BrowserCat connection with key: ${keyPrefix}`);
+    logger.info("Connecting to BrowserCat remote browser");
     try {
       const browser = await puppeteer.connect({
         browserWSEndpoint: BROWSERCAT_WS,
         headers: {
-          'Api-Key': BROWSERCAT_API_KEY,
+          "Api-Key": BROWSERCAT_API_KEY,
         },
       });
-      console.log(`[DEBUG] Successfully connected to BrowserCat`);
-      logger.success('Connected to BrowserCat');
+      logger.success("Connected to BrowserCat");
       return browser;
     } catch (err) {
-      console.error(`[DEBUG] BrowserCat connection threw an error: ${err.message}`);
-      logger.error('BrowserCat connection failed, falling back to local browser', err);
+      logger.error(
+        "BrowserCat connection failed, falling back to local browser",
+        err,
+      );
       // Fall through to local launch below instead of throwing
     }
   }
 
   // Local launch (dev / non-BrowserCat environments or fallback)
-  logger.info('Launching local Puppeteer browser');
+  logger.info("Launching local Puppeteer browser");
   const launchOptions = {
-    headless: 'new',
+    headless: "new",
     args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-accelerated-2d-canvas',
-      '--disable-gpu',
-      '--window-size=1920x1080',
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-accelerated-2d-canvas",
+      "--disable-gpu",
+      "--window-size=1920x1080",
     ],
   };
 
@@ -69,10 +68,10 @@ export async function getBrowser() {
 export function getLocalBrowserConfig() {
   const config = {
     args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
     ],
   };
   if (process.env.PUPPETEER_EXECUTABLE_PATH) {

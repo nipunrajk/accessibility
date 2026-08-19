@@ -123,7 +123,7 @@ export const useAnalysis = () => {
         }, 2000);
       }
 
-      navigate(`/analyze/demo-${Date.now()}`);
+      navigate("/analyzer");
     } catch (demoError) {
       logger.error("Failed to load demo data", demoError);
       dispatch({ type: "SET_ERROR", payload: "Failed to load demo data" });
@@ -233,9 +233,9 @@ export const useAnalysis = () => {
         payload: lighthouseResults.scanStats,
       });
 
-      if (aiAvailable) await runAIProcessing(lighthouseResults, url);
+      await runAIProcessing(lighthouseResults, url);
 
-      navigate(`/analyze/${Date.now()}`);
+      navigate("/analyzer");
     } catch (err) {
       const error = createAnalysisError("Website analysis failed", err, {
         url,

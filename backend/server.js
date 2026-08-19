@@ -68,6 +68,7 @@ app.post("/analyze", asyncHandler(analysisController.analyzeWebsite));
 app.post("/api/scan-elements", asyncHandler(analysisController.scanElements));
 app.post("/api/ai-analysis", asyncHandler(aiController.getAnalysis));
 app.post("/api/ai-fixes", asyncHandler(aiController.getFixes));
+app.get("/api/ai-status", asyncHandler(aiController.getStatus));
 app.post("/api/github/connect", asyncHandler(connectGitHub));
 app.get("/api/github/config", asyncHandler(getGitHubConfig));
 app.post("/api/analyze-repo", asyncHandler(analyzeRepository));
@@ -82,40 +83,6 @@ app.use("/api/axe", axeRoutes);
 
 // Screenshot routes (new functionality)
 app.use("/api/screenshot", screenshotRoutes);
-
-// Debug endpoint to check environment variables
-app.get("/debug/env", (req, res) => {
-  res.json({
-    AI_PROVIDER: config.ai.provider || "Not set",
-    AI_API_KEY: config.ai.apiKey
-      ? "Set (length: " + config.ai.apiKey.length + ")"
-      : "Not set",
-    AI_MODEL: config.ai.model || "Not set",
-    NODE_ENV: config.app.server.env || "Not set",
-    BROWSERCAT_API_KEY: process.env.BROWSERCAT_API_KEY
-      ? "Set (length: " + process.env.BROWSERCAT_API_KEY.length + ")"
-      : "Not set",
-  });
-});
-
-import puppeteer from "puppeteer";
-app.get("/debug/browsercat", async (req, res) => {
-  try {
-    const key = process.env.BROWSERCAT_API_KEY;
-    if (!key) {
-      return res.json({ error: "No API key" });
-    }
-    const browser = await puppeteer.connect({
-      browserWSEndpoint: "wss://api.browsercat.com/connect",
-      headers: { "Api-Key": key },
-    });
-    await browser.newPage();
-    await browser.close();
-    res.json({ success: true, message: "BrowserCat connected successfully" });
-  } catch (err) {
-    res.json({ success: false, error: err.message, stack: err.stack });
-  }
-});
 
 // 404 handler for undefined routes
 app.use((req, res) => {
@@ -163,10 +130,9 @@ process.on("uncaughtException", async (error) => {
   await gracefulShutdown("UNCAUGHT_EXCEPTION");
 });
 
-// Handle unhandled promise rejections
-process.on("unhandledRejection", async (reason, promise) => {
-  logger.error("Unhandled promise rejection", { reason, promise });
-  await gracefulShutdown("UNHANDLED_REJECTION");
+// Log unhandled rejections without taking the scanner down.
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection", { reason });
 });
 
 app.listen(PORT, () => {

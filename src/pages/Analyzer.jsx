@@ -71,7 +71,7 @@ export default function Analyzer() {
   } = useAnalysis();
 
   useEffect(() => {
-    if (!websiteUrl) {
+    if (!websiteUrl || !results) {
       Promise.resolve().then(() => {
         setScreenshotUrl(null);
         setScreenshotError(null);
@@ -121,7 +121,7 @@ export default function Analyzer() {
     };
 
     fetchScreenshot();
-  }, [websiteUrl, selectedDevice]);
+  }, [websiteUrl, selectedDevice, results]);
 
   const handleAnalyze = async () => {
     if (!url) return;
@@ -135,7 +135,8 @@ export default function Analyzer() {
 
   const handleShare = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const shareUrl = `${window.location.origin}/analyzer`;
+      await navigator.clipboard.writeText(shareUrl);
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 2000);
     } catch {
@@ -362,6 +363,7 @@ export default function Analyzer() {
               <div className="flex gap-3">
                 <button
                   onClick={handleShare}
+                  title="Copies a link to this report in your browser"
                   className="px-5 py-2.5 text-base font-medium border rounded-lg hover:bg-accent flex items-center gap-2"
                 >
                   <Share2 className="h-5 w-5" />

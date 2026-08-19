@@ -9,9 +9,8 @@ import apiConfig from "./api.config.js";
  * AI Provider Configuration
  */
 export const aiConfig = {
-  // Current Provider Settings
+  // Display-only. Provider keys live in backend/.env (AI_API_KEY).
   provider: import.meta.env.VITE_AI_PROVIDER || "openrouter",
-  apiKey: import.meta.env.VITE_AI_API_KEY || "",
   model: import.meta.env.VITE_AI_MODEL || "",
 
   // Provider Configurations
@@ -182,48 +181,34 @@ export function getAIProviderConfig() {
   }
 
   const needsKey = aiConfig.provider !== "ollama";
-  const available = !needsKey || !!aiConfig.apiKey;
 
   return {
     provider: aiConfig.provider,
     name: providerConfig.name,
-    apiKey: aiConfig.apiKey,
     model: aiConfig.model || providerConfig.defaultModel,
     baseUrl: providerConfig.baseUrl,
-    available,
+    available: true,
     needsKey,
   };
 }
 
 /**
- * Checks if AI is available
- * @returns {boolean} True if AI is configured and available
+ * @deprecated Use GET /api/ai-status. Backend AI keys are not in the frontend.
  */
 export function isAIAvailable() {
-  const config = getAIProviderConfig();
-  return config.available;
+  return true;
 }
 
 /**
- * Gets AI status information
- * @returns {Object} Status information
+ * @deprecated Use GET /api/ai-status.
  */
 export function getAIStatus() {
-  const config = getAIProviderConfig();
-
-  if (!config.available) {
-    return {
-      available: false,
-      message: config.error || "Add VITE_AI_API_KEY to .env",
-      provider: config.provider,
-    };
-  }
-
+  const providerConfig = getAIProviderConfig();
   return {
     available: true,
-    message: `✅ ${config.name} (${config.model})`,
-    provider: config.provider,
-    model: config.model,
+    message: `AI runs on the backend (${providerConfig.name || "unknown"})`,
+    provider: providerConfig.provider,
+    model: providerConfig.model,
   };
 }
 

@@ -3,9 +3,9 @@
  * Handles all analysis-related API calls
  */
 
-import apiService from './api.service.js';
-import logger from '../../utils/logger.js';
-import { ERROR_MESSAGES } from '../../constants/index.js';
+import apiService from "./api.service.js";
+import logger from "../../utils/logger.js";
+import { ERROR_MESSAGES } from "../../constants/index.js";
 
 /**
  * @typedef {Object} AnalysisOptions
@@ -55,13 +55,13 @@ class AnalysisAPI {
     try {
       const { includeAxe = true, includeAI = true } = options;
 
-      logger.info('Starting website analysis', { url, includeAxe, includeAI });
+      logger.info("Starting website analysis", { url, includeAxe, includeAI });
 
-      const response = await this.api.request('/analyze', {
-        method: 'POST',
+      const response = await this.api.request("/analyze", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
         },
         body: JSON.stringify({
           url,
@@ -78,7 +78,7 @@ class AnalysisAPI {
       // Handle Server-Sent Events (SSE)
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = '';
+      let buffer = "";
 
       while (true) {
         const { value, done } = await reader.read();
@@ -87,17 +87,17 @@ class AnalysisAPI {
         buffer += decoder.decode(value, { stream: true });
 
         // Split on double newlines and process complete messages
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop() || '';
+        const lines = buffer.split("\n\n");
+        buffer = lines.pop() || "";
 
         for (const line of lines) {
-          if (line.trim() && line.startsWith('data: ')) {
+          if (line.trim() && line.startsWith("data: ")) {
             try {
               const jsonStr = line.slice(6).trim();
 
               // Validate JSON structure
-              if (!jsonStr.startsWith('{') || !jsonStr.endsWith('}')) {
-                logger.warn('Malformed JSON structure in SSE', {
+              if (!jsonStr.startsWith("{") || !jsonStr.endsWith("}")) {
+                logger.warn("Malformed JSON structure in SSE", {
                   starts_with: jsonStr.substring(0, 1),
                   ends_with: jsonStr.substring(jsonStr.length - 1),
                 });
@@ -107,28 +107,19 @@ class AnalysisAPI {
               const data = JSON.parse(jsonStr);
 
               if (data.error) {
-                logger.error('Backend error in analysis', data.error);
+                logger.error("Backend error in analysis", data.error);
                 throw new Error(`Backend error: ${data.error}`);
               }
 
               if (data.done) {
-                logger.success('Website analysis completed', { url });
-                // Debug: log the raw response structure
-                console.log('[DEBUG] done packet received:', JSON.stringify({
-                  performance_score: data.performance?.score,
-                  accessibility_score: data.accessibility?.score,
-                  bestPractices_score: data.bestPractices?.score,
-                  seo_score: data.seo?.score,
-                  has_scanStats: !!data.scanStats,
-                  keys: Object.keys(data),
-                }));
+                logger.success("Website analysis completed", { url });
 
                 return {
                   scores: data.scores || {
                     lighthouse: data.accessibility?.score || 0,
                     axe: 0,
                     combined: data.accessibility?.score || 0,
-                    grade: 'F',
+                    grade: "F",
                   },
                   performance: {
                     score: data.performance?.score || 0,
@@ -166,7 +157,7 @@ class AnalysisAPI {
                 onProgress(data);
               }
             } catch (parseError) {
-              logger.error('Failed to parse SSE data', parseError);
+              logger.error("Failed to parse SSE data", parseError);
 
               if (parseError instanceof SyntaxError) {
                 // Continue instead of throwing to handle partial updates
@@ -178,10 +169,12 @@ class AnalysisAPI {
         }
       }
 
-      throw new Error('Analysis stream ended without completion');
+      throw new Error("Analysis stream ended without completion");
     } catch (error) {
-      logger.error('Website analysis failed', error, { url });
-      throw new Error(`Failed to analyze website: ${error.message}`);
+      logger.error("Website analysis failed", error, { url });
+      throw new Error(`Failed to analyze website: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 
@@ -196,19 +189,21 @@ class AnalysisAPI {
    */
   async scanElements(url) {
     try {
-      logger.info('Starting element scanning', { url });
+      logger.info("Starting element scanning", { url });
 
-      const response = await this.api.post('/api/scan-elements', { url });
+      const response = await this.api.post("/api/scan-elements", { url });
 
-      logger.success('Element scanning completed', {
+      logger.success("Element scanning completed", {
         url,
         elementCount: response.elements?.length || 0,
       });
 
       return response;
     } catch (error) {
-      logger.error('Element scanning failed', error, { url });
-      throw new Error(`Failed to scan website elements: ${error.message}`);
+      logger.error("Element scanning failed", error, { url });
+      throw new Error(`Failed to scan website elements: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 
@@ -231,24 +226,26 @@ class AnalysisAPI {
    */
   async analyzeElements(url, selector, targetTag, directOnly = true) {
     try {
-      logger.info('Analyzing elements', { url, selector, targetTag });
+      logger.info("Analyzing elements", { url, selector, targetTag });
 
-      const response = await this.api.post('/api/analyze-elements', {
+      const response = await this.api.post("/api/analyze-elements", {
         url,
         selector,
         targetTag,
         directOnly,
       });
 
-      logger.success('Element analysis completed', {
+      logger.success("Element analysis completed", {
         url,
         elementCount: response.elements?.length || 0,
       });
 
       return response;
     } catch (error) {
-      logger.error('Element analysis failed', error, { url, selector });
-      throw new Error(`Failed to analyze elements: ${error.message}`);
+      logger.error("Element analysis failed", error, { url, selector });
+      throw new Error(`Failed to analyze elements: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 
@@ -271,24 +268,26 @@ class AnalysisAPI {
    */
   async validateFix(issue, element, fix, validationType) {
     try {
-      logger.info('Validating fix', { validationType });
+      logger.info("Validating fix", { validationType });
 
-      const response = await this.api.post('/api/validate-fix', {
+      const response = await this.api.post("/api/validate-fix", {
         issue,
         element,
         fix,
         validationType,
       });
 
-      logger.success('Fix validation completed', {
+      logger.success("Fix validation completed", {
         success: response.success,
         validationType,
       });
 
       return response;
     } catch (error) {
-      logger.error('Fix validation failed', error, { validationType });
-      throw new Error(`Failed to validate fix: ${error.message}`);
+      logger.error("Fix validation failed", error, { validationType });
+      throw new Error(`Failed to validate fix: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 }

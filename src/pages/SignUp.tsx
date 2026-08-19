@@ -6,7 +6,6 @@ import { useAuthCallbackError } from '../hooks/useAuthCallbackError.js';
 import Button from '../components/common/Button.tsx';
 import Input from '../components/common/Input.tsx';
 import Label from '../components/common/Label.tsx';
-import Badge from '../components/common/Badge.tsx';
 import OAuthButtons from '../components/auth/OAuthButtons.tsx';
 import AuthError from '../components/auth/AuthError.tsx';
 
@@ -257,8 +256,8 @@ function SignUp() {
                 Start optimizing your websites today
               </p>
               <p className='text-lg text-muted-foreground text-balance'>
-                Join thousands of developers using AI-powered tools to build
-                faster, more accessible websites.
+                Use AI-powered tools to find and fix accessibility,
+                performance, and SEO issues on your sites.
               </p>
             </div>
 
@@ -284,20 +283,9 @@ function SignUp() {
             {/* Testimonial */}
             <div className='border-l-2 border-primary pl-4'>
               <p className='text-foreground italic mb-2'>
-                "FastFix helped us achieve 100% accessibility compliance and
-                improved our Lighthouse scores by 35 points."
+                FastFix runs Lighthouse, Axe, and AI-assisted fixes so you can
+                ship more accessible pages.
               </p>
-              <div className='flex items-center gap-2'>
-                <div className='h-8 w-8 rounded-full bg-primary/20' />
-                <div className='text-sm'>
-                  <div className='font-semibold text-foreground'>
-                    Sarah Chen
-                  </div>
-                  <div className='text-muted-foreground'>
-                    Engineering Lead at Acme Corp
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -310,7 +298,7 @@ function SignUp() {
           </div>
           <div className='flex items-center gap-2'>
             <CheckCircleIcon />
-            <span>Free 14-day Trial</span>
+            <span>Email sign-in</span>
           </div>
         </div>
       </div>
@@ -352,7 +340,7 @@ function SignUp() {
               Create your account
             </h1>
             <p className='text-muted-foreground'>
-              Start your 14-day free trial. No credit card required.
+              Create an account to start scanning websites.
             </p>
           </div>
 
@@ -524,20 +512,9 @@ function SignUp() {
 
           {/* Trusted By Section */}
           <div className='mt-8 pt-6 border-t'>
-            <p className='text-xs text-muted-foreground text-center mb-3'>
-              Trusted by leading teams
+            <p className='text-xs text-muted-foreground text-center'>
+              FastFix audits accessibility, performance, and SEO in one scan.
             </p>
-            <div className='flex justify-center items-center gap-6 opacity-50'>
-              <Badge variant='outline' className='font-normal'>
-                Stripe
-              </Badge>
-              <Badge variant='outline' className='font-normal'>
-                Notion
-              </Badge>
-              <Badge variant='outline' className='font-normal'>
-                Linear
-              </Badge>
-            </div>
           </div>
         </div>
       </div>

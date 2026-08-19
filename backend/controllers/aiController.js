@@ -8,9 +8,9 @@
  * @module controllers/ai
  */
 
-import { aiAnalysisService } from '../services/ai/index.js';
-import { HTTP_STATUS, MESSAGES } from '../constants/index.js';
-import logger from '../utils/logger.js';
+import { aiAnalysisService } from "../services/ai/index.js";
+import { HTTP_STATUS, MESSAGES } from "../constants/index.js";
+import logger from "../utils/logger.js";
 
 /**
  * AI Controller Class
@@ -26,6 +26,24 @@ class AIController {
     this.aiService = aiService;
     this.getAnalysis = this.getAnalysis.bind(this);
     this.getFixes = this.getFixes.bind(this);
+    this.getStatus = this.getStatus.bind(this);
+  }
+
+  /**
+   * Reports whether backend AI is configured, without exposing API keys.
+   */
+  async getStatus(_req, res) {
+    const available = this.aiService.isAvailable();
+    let provider = null;
+    let model = null;
+
+    if (typeof this.aiService.getStatus === "function") {
+      const status = this.aiService.getStatus();
+      provider = status.provider || null;
+      model = status.model || null;
+    }
+
+    res.json({ available, provider, model });
   }
 
   /**
@@ -47,9 +65,9 @@ class AIController {
 
       // Validate input
       if (!results) {
-        logger.warn('AI analysis requested without results');
+        logger.warn("AI analysis requested without results");
         return res.status(HTTP_STATUS.BAD_REQUEST).json({
-          error: 'Analysis results are required',
+          error: "Analysis results are required",
         });
       }
 
@@ -62,28 +80,28 @@ class AIController {
       }
 
       // Generate insights
-      logger.info('Generating AI analysis');
+      logger.info("Generating AI analysis");
       const analysis = await this.aiService.generateInsights(results);
 
       if (!analysis) {
-        logger.warn('AI analysis returned no results');
+        logger.warn("AI analysis returned no results");
         return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({
-          error: 'Failed to generate AI analysis',
+          error: "Failed to generate AI analysis",
         });
       }
 
       // Send response
-      logger.success('AI analysis completed');
+      logger.success("AI analysis completed");
       res.json({ analysis });
     } catch (error) {
-      logger.error('AI Analysis failed', error);
+      logger.error("AI Analysis failed", error);
 
       // Get environment from config
-      const { config } = await import('../config/index.js');
-      const isDevelopment = config.app.server.env === 'development';
+      const { config } = await import("../config/index.js");
+      const isDevelopment = config.app.server.env === "development";
 
       res.status(HTTP_STATUS.INTERNAL_ERROR).json({
-        error: 'Failed to generate AI analysis',
+        error: "Failed to generate AI analysis",
         details: error.message,
         stack: isDevelopment ? error.stack : undefined,
       });
@@ -109,9 +127,9 @@ class AIController {
 
       // Validate input
       if (!issues || !Array.isArray(issues)) {
-        logger.warn('AI fixes requested without valid issues array');
+        logger.warn("AI fixes requested without valid issues array");
         return res.status(HTTP_STATUS.BAD_REQUEST).json({
-          error: 'Issues array is required',
+          error: "Issues array is required",
         });
       }
 
@@ -124,25 +142,25 @@ class AIController {
       }
 
       // Generate fixes
-      logger.info('Generating AI fixes', { issueCount: issues.length });
+      logger.info("Generating AI fixes", { issueCount: issues.length });
       const suggestions = await this.aiService.generateFixes(issues);
 
       if (!suggestions) {
-        logger.warn('AI fixes returned no results');
+        logger.warn("AI fixes returned no results");
         return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({
-          error: 'Failed to generate AI fixes',
+          error: "Failed to generate AI fixes",
         });
       }
 
       // Send response
-      logger.success('AI fixes generated', {
+      logger.success("AI fixes generated", {
         fixCount: Object.keys(suggestions).length,
       });
       res.json({ suggestions });
     } catch (error) {
-      logger.error('AI Fixes failed', error);
+      logger.error("AI Fixes failed", error);
       res.status(HTTP_STATUS.INTERNAL_ERROR).json({
-        error: 'Failed to generate AI fixes',
+        error: "Failed to generate AI fixes",
         details: error.message,
       });
     }

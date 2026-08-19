@@ -1,30 +1,20 @@
-import { Octokit } from '@octokit/rest';
-import { promises as fs } from 'fs';
-import path from 'path';
-import { JSDOM } from 'jsdom';
-import logger from '../utils/logger.js';
-
-const getGitConfig = async () => {
-  try {
-    const configPath = path.join(process.cwd(), 'config.json');
-    const config = await fs.readFile(configPath, 'utf8');
-    return JSON.parse(config);
-  } catch (error) {
-    throw new Error(
-      'GitHub configuration not found. Please ensure config.json is set up in the backend folder'
-    );
-  }
-};
+import { Octokit } from "@octokit/rest";
+import { JSDOM } from "jsdom";
+import logger from "../utils/logger.js";
+import {
+  resolveGitHubConfig,
+  getRepoDefaultBranch,
+} from "../services/github-config.store.js";
 
 const formatDiffChanges = (results) => {
-  let formatted = '';
+  let formatted = "";
 
   results
-    .filter((r) => r.status === 'success' && r.changes && r.changes.length > 0)
+    .filter((r) => r.status === "success" && r.changes && r.changes.length > 0)
     .forEach((result) => {
       formatted += `### 📁 ${result.filePath}\n\n`;
 
-      result.changes.forEach((change, index) => {
+      result.changes.forEach((change) => {
         formatted += `<details>\n`;
         formatted += `<summary><strong>✅ ${change.type}</strong> - ${change.description}</summary>\n\n`;
         formatted += `**📍 Line ${change.lineNumber}**\n\n`;
@@ -43,14 +33,14 @@ const formatDiffChanges = (results) => {
 };
 
 const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
-  let formatted = '';
+  let formatted = "";
 
   // First, add specific recommendations from our analysis
   if (specificRecommendations && specificRecommendations.length > 0) {
     // Count issues by priority
     const priorityCounts = specificRecommendations.reduce((acc, rec) => {
-      acc[rec.priority || 'Moderate'] =
-        (acc[rec.priority || 'Moderate'] || 0) + 1;
+      acc[rec.priority || "Moderate"] =
+        (acc[rec.priority || "Moderate"] || 0) + 1;
       return acc;
     }, {});
 
@@ -75,16 +65,16 @@ const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
     sortedRecommendations.forEach((rec, index) => {
       // Priority badge with emoji
       const priorityBadge =
-        rec.priority === 'Critical'
-          ? '🚨 **CRITICAL**'
-          : rec.priority === 'Serious'
-          ? '⚠️ **SERIOUS**'
-          : '📋 **MODERATE**';
+        rec.priority === "Critical"
+          ? "🚨 **CRITICAL**"
+          : rec.priority === "Serious"
+            ? "⚠️ **SERIOUS**"
+            : "📋 **MODERATE**";
 
-      const wcagBadge = rec.wcagLevel ? `**WCAG Level ${rec.wcagLevel}**` : '';
+      const wcagBadge = rec.wcagLevel ? `**WCAG Level ${rec.wcagLevel}**` : "";
       const criterionBadge = rec.wcagCriterion
         ? `**${rec.wcagCriterion}**`
-        : '';
+        : "";
 
       formatted += `### ${index + 1}. ${rec.title}\n\n`;
       formatted += `${priorityBadge} ${wcagBadge} ${criterionBadge}\n\n`;
@@ -108,10 +98,10 @@ const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
   }
 
   // Then add general AI suggestions if available
-  if (aiSuggestions && typeof aiSuggestions === 'object') {
+  if (aiSuggestions && typeof aiSuggestions === "object") {
     formatted += `## 🤖 Additional AI Recommendations\n\n`;
 
-    Object.entries(aiSuggestions).forEach(([key, suggestions]) => {
+    Object.entries(aiSuggestions).forEach(([_key, suggestions]) => {
       if (Array.isArray(suggestions) && suggestions.length > 0) {
         // Group suggestions by main categories
         const categories = {};
@@ -119,23 +109,23 @@ const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
         suggestions.forEach((suggestion) => {
           if (suggestion.description) {
             // Extract main category from description
-            let category = 'General Improvements';
+            let category = "General Improvements";
             if (
-              suggestion.description.includes('Alt Attributes') ||
-              suggestion.description.includes('alt')
+              suggestion.description.includes("Alt Attributes") ||
+              suggestion.description.includes("alt")
             ) {
-              category = '🖼️ Image Accessibility';
-            } else if (suggestion.description.includes('Color Contrast')) {
-              category = '🎨 Color & Contrast';
-            } else if (suggestion.description.includes('Keyboard Navigation')) {
-              category = '⌨️ Keyboard Navigation';
-            } else if (suggestion.description.includes('Focus')) {
-              category = '🎯 Focus Management';
+              category = "🖼️ Image Accessibility";
+            } else if (suggestion.description.includes("Color Contrast")) {
+              category = "🎨 Color & Contrast";
+            } else if (suggestion.description.includes("Keyboard Navigation")) {
+              category = "⌨️ Keyboard Navigation";
+            } else if (suggestion.description.includes("Focus")) {
+              category = "🎯 Focus Management";
             } else if (
-              suggestion.description.includes('ARIA') ||
-              suggestion.description.includes('aria')
+              suggestion.description.includes("ARIA") ||
+              suggestion.description.includes("aria")
             ) {
-              category = '🏷️ ARIA Labels';
+              category = "🏷️ ARIA Labels";
             }
 
             if (!categories[category]) {
@@ -168,11 +158,11 @@ const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
                 formatted += `- Expected Impact: ${suggestion.expectedImpact}\n`;
               }
 
-              formatted += '\n';
+              formatted += "\n";
             });
 
-            formatted += '\n';
-          }
+            formatted += "\n";
+          },
         );
       }
     });
@@ -180,7 +170,7 @@ const formatAISuggestions = (aiSuggestions, specificRecommendations = []) => {
 
   return (
     formatted ||
-    'Consider reviewing accessibility best practices for additional improvements.'
+    "Consider reviewing accessibility best practices for additional improvements."
   );
 };
 
@@ -191,76 +181,76 @@ const applyFixToHTML = (htmlContent, issue) => {
   const changes = [];
 
   switch (issue.type) {
-    case 'accessibility':
-      if (issue.message.includes('Image missing alt attribute')) {
-        const images = document.querySelectorAll('img:not([alt])');
+    case "accessibility":
+      if (issue.message.includes("Image missing alt attribute")) {
+        const images = document.querySelectorAll("img:not([alt])");
         images.forEach((img) => {
           const beforeHTML = img.outerHTML;
-          img.setAttribute('alt', 'Descriptive text for the image');
+          img.setAttribute("alt", "Descriptive text for the image");
           const afterHTML = img.outerHTML;
 
           changes.push({
-            type: 'Image Alt Attribute',
+            type: "Image Alt Attribute",
             description:
-              'Added alt attribute to image for screen reader accessibility',
+              "Added alt attribute to image for screen reader accessibility",
             before: beforeHTML,
             after: afterHTML,
-            lineNumber: issue.line || 'Unknown',
+            lineNumber: issue.line || "Unknown",
           });
           modified = true;
         });
       } else if (
-        issue.message.includes('HTML element missing lang attribute')
+        issue.message.includes("HTML element missing lang attribute")
       ) {
-        const html = document.querySelector('html');
-        if (html && !html.getAttribute('lang')) {
-          const beforeHTML = html.outerHTML.split('>')[0] + '>';
-          html.setAttribute('lang', 'en');
-          const afterHTML = html.outerHTML.split('>')[0] + '>';
+        const html = document.querySelector("html");
+        if (html && !html.getAttribute("lang")) {
+          const beforeHTML = html.outerHTML.split(">")[0] + ">";
+          html.setAttribute("lang", "en");
+          const afterHTML = html.outerHTML.split(">")[0] + ">";
 
           changes.push({
-            type: 'HTML Language Attribute',
+            type: "HTML Language Attribute",
             description:
-              'Added lang attribute to HTML element for proper language identification',
+              "Added lang attribute to HTML element for proper language identification",
             before: beforeHTML,
             after: afterHTML,
-            lineNumber: issue.line || 'Unknown',
+            lineNumber: issue.line || "Unknown",
           });
           modified = true;
         }
-      } else if (issue.message.includes('Page missing H1 heading')) {
-        const body = document.querySelector('body');
-        const existingH1 = document.querySelector('h1');
+      } else if (issue.message.includes("Page missing H1 heading")) {
+        const body = document.querySelector("body");
+        const existingH1 = document.querySelector("h1");
         if (body && !existingH1) {
-          const h1 = document.createElement('h1');
-          h1.textContent = 'Main Page Title';
+          const h1 = document.createElement("h1");
+          h1.textContent = "Main Page Title";
           body.insertBefore(h1, body.firstChild);
           modified = true;
         }
       } else if (
-        issue.message.includes('Form input missing associated label')
+        issue.message.includes("Form input missing associated label")
       ) {
         const inputs = document.querySelectorAll(
-          'input[type="text"], input[type="email"], input[type="password"], textarea'
+          'input[type="text"], input[type="email"], input[type="password"], textarea',
         );
         inputs.forEach((input, index) => {
-          const id = input.getAttribute('id') || `input-${index}`;
-          const ariaLabel = input.getAttribute('aria-label');
-          const ariaLabelledBy = input.getAttribute('aria-labelledby');
+          const id = input.getAttribute("id") || `input-${index}`;
+          const ariaLabel = input.getAttribute("aria-label");
+          const ariaLabelledBy = input.getAttribute("aria-labelledby");
 
           if (!ariaLabel && !ariaLabelledBy) {
             const existingLabel = document.querySelector(`label[for="${id}"]`);
             if (!existingLabel) {
-              input.setAttribute('id', id);
-              const label = document.createElement('label');
-              label.setAttribute('for', id);
-              label.textContent = 'Label text';
+              input.setAttribute("id", id);
+              const label = document.createElement("label");
+              label.setAttribute("for", id);
+              label.textContent = "Label text";
               input.parentNode.insertBefore(label, input);
               modified = true;
             }
           }
         });
-      } else if (issue.message.includes('Heading level skipped')) {
+      } else if (issue.message.includes("Heading level skipped")) {
         // Extract the correct heading level from the fix suggestion
         const match = issue.fix.match(/Use H(\d+) instead/);
         if (match) {
@@ -279,24 +269,24 @@ const applyFixToHTML = (htmlContent, issue) => {
             const afterHTML = newHeading.outerHTML;
 
             changes.push({
-              type: 'Heading Hierarchy Fix',
+              type: "Heading Hierarchy Fix",
               description: `Fixed skipped heading level from H${currentLevel} to H${correctLevel}`,
               before: beforeHTML,
               after: afterHTML,
-              lineNumber: issue.line || 'Unknown',
+              lineNumber: issue.line || "Unknown",
             });
             modified = true;
           });
         }
-      } else if (issue.message.includes('Table header row uses')) {
-        const tables = document.querySelectorAll('table');
+      } else if (issue.message.includes("Table header row uses")) {
+        const tables = document.querySelectorAll("table");
         tables.forEach((table) => {
-          const firstRow = table.querySelector('tr');
+          const firstRow = table.querySelector("tr");
           if (firstRow) {
             const beforeHTML = firstRow.outerHTML;
-            const tdElements = firstRow.querySelectorAll('td');
+            const tdElements = firstRow.querySelectorAll("td");
             tdElements.forEach((td) => {
-              const th = document.createElement('th');
+              const th = document.createElement("th");
               th.innerHTML = td.innerHTML;
               // Copy attributes
               Array.from(td.attributes).forEach((attr) => {
@@ -308,32 +298,32 @@ const applyFixToHTML = (htmlContent, issue) => {
             const afterHTML = firstRow.outerHTML;
 
             changes.push({
-              type: 'Table Header Fix',
+              type: "Table Header Fix",
               description:
-                'Changed table data cells to proper header cells in first row',
+                "Changed table data cells to proper header cells in first row",
               before: beforeHTML,
               after: afterHTML,
-              lineNumber: issue.line || 'Unknown',
+              lineNumber: issue.line || "Unknown",
             });
           }
         });
       } else if (
-        issue.message.includes('Custom button component missing ARIA')
+        issue.message.includes("Custom button component missing ARIA")
       ) {
         const customButtons = document.querySelectorAll(
-          'div[class*="button"], span[class*="button"], div[onclick], span[onclick]'
+          'div[class*="button"], span[class*="button"], div[onclick], span[onclick]',
         );
         customButtons.forEach((button) => {
           const beforeHTML = button.outerHTML;
           let buttonModified = false;
 
-          if (!button.getAttribute('role')) {
-            button.setAttribute('role', 'button');
+          if (!button.getAttribute("role")) {
+            button.setAttribute("role", "button");
             buttonModified = true;
             modified = true;
           }
-          if (!button.getAttribute('tabindex')) {
-            button.setAttribute('tabindex', '0');
+          if (!button.getAttribute("tabindex")) {
+            button.setAttribute("tabindex", "0");
             buttonModified = true;
             modified = true;
           }
@@ -341,85 +331,85 @@ const applyFixToHTML = (htmlContent, issue) => {
           if (buttonModified) {
             const afterHTML = button.outerHTML;
             changes.push({
-              type: 'Custom Button ARIA',
+              type: "Custom Button ARIA",
               description:
                 'Added role="button" and tabindex="0" for keyboard accessibility',
               before: beforeHTML,
               after: afterHTML,
-              lineNumber: issue.line || 'Unknown',
+              lineNumber: issue.line || "Unknown",
             });
           }
         });
       } else if (
-        issue.message.includes('Viewport meta tag prevents user scaling')
+        issue.message.includes("Viewport meta tag prevents user scaling")
       ) {
         const viewportMeta = document.querySelector('meta[name="viewport"]');
         if (viewportMeta) {
           const beforeHTML = viewportMeta.outerHTML;
           viewportMeta.setAttribute(
-            'content',
-            'width=device-width, initial-scale=1'
+            "content",
+            "width=device-width, initial-scale=1",
           );
           const afterHTML = viewportMeta.outerHTML;
 
           changes.push({
-            type: 'Viewport Scaling',
+            type: "Viewport Scaling",
             description:
-              'Removed user-scalable=no to allow users to zoom content',
+              "Removed user-scalable=no to allow users to zoom content",
             before: beforeHTML,
             after: afterHTML,
-            lineNumber: issue.line || 'Unknown',
+            lineNumber: issue.line || "Unknown",
           });
           modified = true;
         }
-      } else if (issue.message.includes('Ambiguous link text')) {
+      } else if (issue.message.includes("Ambiguous link text")) {
         // Note: Ambiguous link text requires manual review as it needs context-specific descriptive text
         // This is flagged but not automatically fixed
       }
       break;
 
-    case 'seo':
-      if (issue.message.includes('Missing meta description')) {
-        const head = document.querySelector('head');
+    case "seo":
+      if (issue.message.includes("Missing meta description")) {
+        const head = document.querySelector("head");
         const existingMeta = document.querySelector('meta[name="description"]');
         if (head && !existingMeta) {
-          const beforeHTML = '<head>';
-          const meta = document.createElement('meta');
-          meta.setAttribute('name', 'description');
-          meta.setAttribute('content', 'Add your website description here');
+          const beforeHTML = "<head>";
+          const meta = document.createElement("meta");
+          meta.setAttribute("name", "description");
+          meta.setAttribute("content", "Add your website description here");
           head.appendChild(meta);
           const afterHTML =
             '<head>\n  <meta name="description" content="Add your website description here">';
 
           changes.push({
-            type: 'Meta Description',
+            type: "Meta Description",
             description:
-              'Added meta description tag for SEO and social sharing',
+              "Added meta description tag for SEO and social sharing",
             before: beforeHTML,
             after: afterHTML,
-            lineNumber: issue.line || 'Unknown',
+            lineNumber: issue.line || "Unknown",
           });
           modified = true;
         }
-      } else if (issue.message.includes('Missing or empty title tag')) {
-        const head = document.querySelector('head');
-        let title = document.querySelector('title');
+      } else if (issue.message.includes("Missing or empty title tag")) {
+        const head = document.querySelector("head");
+        let title = document.querySelector("title");
         if (head) {
-          const beforeHTML = title ? title.outerHTML : '<head>';
+          const beforeHTML = title ? title.outerHTML : "<head>";
           if (!title) {
-            title = document.createElement('title');
+            title = document.createElement("title");
             head.appendChild(title);
           }
           if (!title.textContent.trim()) {
-            title.textContent = 'Your Page Title';
+            title.textContent = "Your Page Title";
             const afterHTML = title.outerHTML;
 
             changes.push({
-              type: 'Page Title',
-              description: 'Added page title for SEO and browser tabs',
+              type: "Page Title",
+              description: "Added page title for SEO and browser tabs",
               before: beforeHTML,
               after: afterHTML,
-              lineNumber: issue.line || 'Unknown',
+              lineNumber: issue.line || "Unknown",
             });
             modified = true;
           }
@@ -441,23 +431,33 @@ export const applyAccessibilityFixes = async (req, res) => {
 
     if (!Array.isArray(issues) || issues.length === 0) {
       return res.status(400).json({
-        error: 'Required field missing: issues array',
+        error: "Required field missing: issues array",
       });
     }
 
-    const config = await getGitConfig();
+    let config;
+    try {
+      config = resolveGitHubConfig(req);
+    } catch (error) {
+      return res.status(error.statusCode || 400).json({
+        error: error.message,
+      });
+    }
+
     const { githubToken, owner, repo } = config;
 
     const octokit = new Octokit({
       auth: githubToken,
     });
 
+    const defaultBranch = await getRepoDefaultBranch(octokit, owner, repo);
+
     // Create a new branch
     const branchName = `accessibility-fixes-${Date.now()}`;
     const { data: ref } = await octokit.git.getRef({
       owner,
       repo,
-      ref: 'heads/main',
+      ref: `heads/${defaultBranch}`,
     });
 
     await octokit.git.createRef({
@@ -469,7 +469,7 @@ export const applyAccessibilityFixes = async (req, res) => {
 
     // Group issues by file
     const issuesByFile = issues.reduce((acc, issue) => {
-      const filePath = issue.file || 'index.html';
+      const filePath = issue.file || "index.html";
       if (!acc[filePath]) {
         acc[filePath] = [];
       }
@@ -498,7 +498,7 @@ export const applyAccessibilityFixes = async (req, res) => {
           path: filePath,
         });
 
-        let htmlContent = Buffer.from(fileData.content, 'base64').toString();
+        let htmlContent = Buffer.from(fileData.content, "base64").toString();
         let fileModified = false;
         const appliedFixes = [];
         const allFileChanges = [];
@@ -526,14 +526,14 @@ export const applyAccessibilityFixes = async (req, res) => {
             repo,
             path: filePath,
             message: `Fix accessibility issues in ${filePath}`,
-            content: Buffer.from(htmlContent).toString('base64'),
+            content: Buffer.from(htmlContent).toString("base64"),
             branch: branchName,
             sha: fileData.sha,
           });
 
           results.push({
             filePath,
-            status: 'success',
+            status: "success",
             fixesApplied: appliedFixes.length,
             fixes: appliedFixes,
             changes: allFileChanges,
@@ -541,23 +541,23 @@ export const applyAccessibilityFixes = async (req, res) => {
 
           changes.push({
             file: filePath,
-            category: 'accessibility',
-            impact: 'high',
+            category: "accessibility",
+            impact: "high",
             reason: `Applied ${appliedFixes.length} accessibility fixes`,
-            originalCode: 'Multiple issues fixed',
-            newCode: 'Accessibility improvements applied',
+            originalCode: "Multiple issues fixed",
+            newCode: "Accessibility improvements applied",
           });
         } else {
           results.push({
             filePath,
-            status: 'no_changes',
-            message: 'No applicable fixes found',
+            status: "no_changes",
+            message: "No applicable fixes found",
           });
         }
       } catch (error) {
         results.push({
           filePath,
-          status: 'error',
+          status: "error",
           error: error.message,
         });
       }
@@ -565,7 +565,7 @@ export const applyAccessibilityFixes = async (req, res) => {
 
     // Count critical issues for PR title
     const criticalIssues = allSpecificRecommendations.filter(
-      (rec) => rec.priority === 'Critical'
+      (rec) => rec.priority === "Critical",
     ).length;
     const totalIssues = allSpecificRecommendations.length;
 
@@ -580,14 +580,14 @@ export const applyAccessibilityFixes = async (req, res) => {
       body: `## 🚀 Automated Accessibility Fixes Applied
 
 ${results
-  .filter((r) => r.status === 'success')
+  .filter((r) => r.status === "success")
   .map(
     (r) =>
       `### 📁 ${r.filePath}
 **${r.fixesApplied} fixes applied:**
-${r.fixes.map((f) => `- ✅ ${f.issue}`).join('\n')}`
+${r.fixes.map((f) => `- ✅ ${f.issue}`).join("\n")}`,
   )
-  .join('\n\n')}
+  .join("\n\n")}
 
 ---
 
@@ -602,7 +602,7 @@ ${formatDiffChanges(results)}
 ${
   aiSuggestions || allSpecificRecommendations.length > 0
     ? formatAISuggestions(aiSuggestions, allSpecificRecommendations)
-    : 'Additional AI suggestions were not provided, but consider reviewing the following areas:\n- Color contrast ratios\n- Keyboard navigation\n- Screen reader compatibility\n- Focus management'
+    : "Additional AI suggestions were not provided, but consider reviewing the following areas:\n- Color contrast ratios\n- Keyboard navigation\n- Screen reader compatibility\n- Focus management"
 }
 
 ---
@@ -618,7 +618,7 @@ ${
 
 *This pull request was automatically generated by FastFix. For questions or issues, please review the [accessibility guidelines](https://www.w3.org/WAI/WCAG21/quickref/).*`,
       head: branchName,
-      base: 'main',
+      base: defaultBranch,
     });
 
     res.json({
@@ -632,12 +632,12 @@ ${
         title: pullRequest.title,
       },
       summary: {
-        filesModified: results.filter((r) => r.status === 'success').length,
+        filesModified: results.filter((r) => r.status === "success").length,
         totalFixes: results.reduce((sum, r) => sum + (r.fixesApplied || 0), 0),
       },
     });
   } catch (error) {
-    logger.error('Error applying accessibility fixes', error);
+    logger.error("Error applying accessibility fixes", error);
     res.status(500).json({
       error: `Failed to apply fixes: ${error.message}`,
     });

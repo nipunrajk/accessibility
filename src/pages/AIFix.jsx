@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { getFixSuggestions } from "../services/aiFix";
-import { isAIAvailable } from "../config/aiConfig";
+import aiAPI from "../services/api/ai.api";
 import { STORAGE_KEYS } from "../constants";
 import jsPDF from "jspdf";
 import IssueScreenshot from "../components/IssueScreenshot";
@@ -93,7 +93,7 @@ function AIFix() {
   const { issues, websiteUrl, scanStats, scannedElements, cachedAiFixes } =
     getInitialData();
 
-  const hasAIAvailable = isAIAvailable();
+  const [hasAIAvailable, setHasAIAvailable] = useState(Boolean(cachedAiFixes));
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [fixSuggestions, setFixSuggestions] = useState(cachedAiFixes || {});
@@ -119,6 +119,18 @@ function AIFix() {
   const [screenshotStates, setScreenshotStates] = useState({});
   const [comparisonStates, setComparisonStates] = useState({});
 
+  useEffect(() => {
+    let cancelled = false;
+    aiAPI.checkAvailability().then((available) => {
+      if (!cancelled) {
+        setHasAIAvailable(available || Boolean(cachedAiFixes));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cachedAiFixes]);
+
   // Clear the cached-results banner after a short delay.
   useEffect(() => {
     if (!hasAIAvailable || !cachedAiFixes) {
@@ -139,7 +151,7 @@ function AIFix() {
   const handleRegenerateFixes = async () => {
     if (!hasAIAvailable) {
       setError(
-        "AI is not configured. Add your API key in settings to enable fix generation.",
+        "AI is not configured on the server. Set AI_API_KEY in the backend environment.",
       );
       setErrorType("permanent");
       return;

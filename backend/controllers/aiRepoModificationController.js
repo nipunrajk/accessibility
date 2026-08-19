@@ -1,23 +1,12 @@
 import { Octokit } from "@octokit/rest";
 import { aiProvider } from "../services/ai/index.js";
 import path from "path";
-import { promises as fs } from "fs";
-
-const getGitConfig = async () => {
-  try {
-    const configPath = path.join(process.cwd(), "config.json");
-    const config = await fs.readFile(configPath, "utf8");
-    return JSON.parse(config);
-  } catch {
-    throw new Error(
-      "GitHub configuration not found. Please ensure config.json is set up in the backend folder",
-    );
-  }
-};
+import {
+  resolveGitHubConfig,
+  getRepoDefaultBranch,
+} from "../services/github-config.store.js";
 
 const suggestChanges = async (content, context) => {
-  await getGitConfig();
-
   // Create a simpler prompt template
   const promptTemplate = `
 Analyze this code and suggest improvements:
@@ -67,8 +56,6 @@ Format your response as a JSON array with this structure:
 };
 
 const generatePRDescription = async (changes, results) => {
-  await getGitConfig();
-
   const prompt = `Generate a clear PR description for these changes:
         ${JSON.stringify(changes)}
 
@@ -84,10 +71,10 @@ const generatePRDescription = async (changes, results) => {
   return response;
 };
 
-const searchAndModifyWithAI = async (changes) => {
+const searchAndModifyWithAI = async (req, changes) => {
   let octokit, owner, repo, branchName;
   try {
-    const config = await getGitConfig();
+    const config = resolveGitHubConfig(req);
     const { githubToken } = config;
     owner = config.owner;
     repo = config.repo;
@@ -96,12 +83,14 @@ const searchAndModifyWithAI = async (changes) => {
       auth: githubToken,
     });
 
+    const defaultBranch = await getRepoDefaultBranch(octokit, owner, repo);
+
     // Create a new branch
     branchName = `ai-fix-${Date.now()}`;
     const { data: ref } = await octokit.git.getRef({
       owner,
       repo,
-      ref: "heads/main",
+      ref: `heads/${defaultBranch}`,
     });
 
     await octokit.git.createRef({
@@ -216,7 +205,7 @@ const searchAndModifyWithAI = async (changes) => {
       title: "AI-Assisted: Automatic fixes",
       body: prDescription,
       head: branchName,
-      base: "main",
+      base: defaultBranch,
     });
 
     return {
@@ -243,7 +232,9 @@ const searchAndModifyWithAI = async (changes) => {
         console.error("Failed to delete branch:", deleteError);
       }
     }
-    throw new Error(`Failed to modify files: ${error.message}`);
+    throw new Error(`Failed to modify files: ${error.message}`, {
+      cause: error,
+    });
   }
 };
 
@@ -267,8 +258,10 @@ export const aiModifyRepo = async (req, res) => {
     }
 
     // Process changes with AI assistance
-    const { results, pullRequest, aiSuggestions } =
-      await searchAndModifyWithAI(changes);
+    const { results, pullRequest, aiSuggestions } = await searchAndModifyWithAI(
+      req,
+      changes,
+    );
 
     res.json({
       results,

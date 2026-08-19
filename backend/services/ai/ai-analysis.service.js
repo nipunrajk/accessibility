@@ -9,7 +9,7 @@
  * @module services/ai/ai-analysis
  */
 
-import logger from '../../utils/logger.js';
+import logger from "../../utils/logger.js";
 
 /**
  * AI Analysis Service Class
@@ -60,20 +60,22 @@ class AIAnalysisService {
    */
   async generateInsights(results) {
     if (!this.aiProvider.isAvailable()) {
-      logger.warn('AI provider not available for insights generation');
+      logger.warn("AI provider not available for insights generation");
       return null;
     }
 
     const prompt = this.promptBuilder.buildInsightsPrompt(results);
 
     try {
-      logger.debug('Generating AI insights');
+      logger.debug("Generating AI insights");
       const insights = await this.aiProvider.invoke(prompt);
-      logger.success('AI insights generated');
+      logger.success("AI insights generated");
       return insights;
     } catch (error) {
-      logger.error('Failed to generate AI insights', error);
-      throw new Error(`AI insights generation failed: ${error.message}`);
+      logger.error("Failed to generate AI insights", error);
+      throw new Error(`AI insights generation failed: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 
@@ -101,7 +103,7 @@ class AIAnalysisService {
    */
   async generateFixes(issues) {
     if (!this.aiProvider.isAvailable() || !Array.isArray(issues)) {
-      logger.warn('AI provider not available or invalid issues array');
+      logger.warn("AI provider not available or invalid issues array");
       return null;
     }
 
@@ -113,7 +115,7 @@ class AIAnalysisService {
     const uniqueIssues = this._getUniqueIssues(issues);
     const limitedIssues = uniqueIssues.slice(0, this.maxIssuesToProcess);
 
-    logger.debug('Generating batched AI fixes', {
+    logger.debug("Generating batched AI fixes", {
       totalIssues: issues.length,
       uniqueIssues: uniqueIssues.length,
       processing: limitedIssues.length,
@@ -135,7 +137,7 @@ class AIAnalysisService {
         }
       }
     } catch (error) {
-      logger.error('Failed to generate batched AI fixes', error);
+      logger.error("Failed to generate batched AI fixes", error);
       // Fallback for all issues
       for (const issue of limitedIssues) {
         suggestions[issue.title] = this._getErrorRecommendation();
@@ -144,7 +146,7 @@ class AIAnalysisService {
 
     const hasResults = Object.keys(suggestions).length > 0;
     if (hasResults) {
-      logger.success('AI fixes generated', {
+      logger.success("AI fixes generated", {
         issueCount: Object.keys(suggestions).length,
       });
     }
@@ -178,7 +180,7 @@ class AIAnalysisService {
     const content = await this.aiProvider.invoke(prompt);
 
     if (!content) {
-      throw new Error('No content in AI response');
+      throw new Error("No content in AI response");
     }
 
     return this._parseRecommendations(content);
@@ -214,26 +216,26 @@ class AIAnalysisService {
    */
   _parseRecommendationSection(section) {
     const lines = section
-      .split('\n')
+      .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
 
     if (lines.length === 0) return null;
 
     const title = lines[0];
-    let implementation = '';
-    let codeExample = '';
-    let expectedImpact = '';
+    let implementation = "";
+    let codeExample = "";
+    let expectedImpact = "";
 
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
 
-      if (line.includes('Implementation:')) {
-        implementation = line.replace('- Implementation:', '').trim();
-      } else if (line.includes('Code Example:')) {
+      if (line.includes("Implementation:")) {
+        implementation = line.replace("- Implementation:", "").trim();
+      } else if (line.includes("Code Example:")) {
         codeExample = this._extractCodeBlock(lines, i);
-      } else if (line.includes('Expected Impact:')) {
-        expectedImpact = line.replace('- Expected Impact:', '').trim();
+      } else if (line.includes("Expected Impact:")) {
+        expectedImpact = line.replace("- Expected Impact:", "").trim();
       }
     }
 
@@ -256,13 +258,13 @@ class AIAnalysisService {
    * @returns {string} Extracted code block
    */
   _extractCodeBlock(lines, startIndex) {
-    let codeBlock = '';
+    let codeBlock = "";
     let i = startIndex + 1;
 
-    if (i < lines.length && lines[i].includes('```')) {
+    if (i < lines.length && lines[i].includes("```")) {
       i++; // Skip opening ```
-      while (i < lines.length && !lines[i].includes('```')) {
-        codeBlock += lines[i] + '\n';
+      while (i < lines.length && !lines[i].includes("```")) {
+        codeBlock += lines[i] + "\n";
         i++;
       }
     }
@@ -280,7 +282,7 @@ class AIAnalysisService {
   _getUniqueIssues(issues) {
     return issues.filter(
       (issue, index, self) =>
-        index === self.findIndex((i) => i.title === issue.title)
+        index === self.findIndex((i) => i.title === issue.title),
     );
   }
 
@@ -293,10 +295,10 @@ class AIAnalysisService {
   _getErrorRecommendation() {
     return [
       {
-        description: 'Failed to generate AI recommendations for this issue',
-        implementation: 'Please check the issue manually or try again later',
-        codeExample: '',
-        expectedImpact: 'Manual review required',
+        description: "Failed to generate AI recommendations for this issue",
+        implementation: "Please check the issue manually or try again later",
+        codeExample: "",
+        expectedImpact: "Manual review required",
         selector: null,
         snippet: null,
       },
@@ -310,6 +312,19 @@ class AIAnalysisService {
    */
   isAvailable() {
     return this.aiProvider.isAvailable();
+  }
+
+  /**
+   * Public AI status for the frontend (no API keys).
+   * @returns {{ available: boolean, provider: string | null, model: string | null }}
+   */
+  getStatus() {
+    const cfg = this.aiProvider.providerConfig || {};
+    return {
+      available: this.isAvailable(),
+      provider: cfg.provider || null,
+      model: cfg.model || null,
+    };
   }
 }
 

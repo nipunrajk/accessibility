@@ -1,17 +1,10 @@
 import { useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { Menu, Zap, LogOut } from "lucide-react";
-import {
-  Flex,
-  Heading,
-  Link,
-  Badge,
-  IconButton,
-  Box,
-  Text,
-} from "@radix-ui/themes";
+import { Flex, Heading, Link, IconButton, Box, Text } from "@radix-ui/themes";
 import { useAuthStore } from "../stores/authStore";
 import { useAnalysisContext } from "../contexts/AnalysisContext";
+import ThemeToggle from "./ThemeToggle";
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -73,13 +66,7 @@ export function Header() {
               {user.email}
             </Text>
           )}
-          <Badge
-            color="teal"
-            variant="surface"
-            className="hidden sm:inline-flex"
-          >
-            Dark
-          </Badge>
+          <ThemeToggle />
 
           <Box className="relative">
             <IconButton
@@ -143,11 +130,6 @@ export function Header() {
                     </Link>
                   </>
                 )}
-                <div className="sm:hidden w-full text-left px-3 py-2 text-sm border-t border-border mt-1 pt-1">
-                  <Badge color="teal" variant="surface">
-                    Dark
-                  </Badge>
-                </div>
               </Box>
             )}
           </Box>

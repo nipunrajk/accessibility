@@ -93,6 +93,9 @@ function GitHubConfig() {
         body: JSON.stringify({
           issues: existingIssues,
           aiSuggestions: aiFixes,
+          githubToken: formData.githubToken,
+          owner: formData.owner,
+          repo: formData.repo,
         }),
       });
 
@@ -137,6 +140,11 @@ function GitHubConfig() {
         headers: {
           "Content-Type": "application/json",
         },
+        body: JSON.stringify({
+          githubToken: formData.githubToken,
+          owner: formData.owner,
+          repo: formData.repo,
+        }),
       });
 
       if (!response.ok) {
@@ -229,6 +237,9 @@ function GitHubConfig() {
         body: JSON.stringify({
           issues: allIssues,
           aiSuggestions: aiFixes,
+          githubToken: formData.githubToken,
+          owner: formData.owner,
+          repo: formData.repo,
         }),
       });
 
@@ -277,7 +288,7 @@ function GitHubConfig() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          code: formData.githubToken,
+          githubToken: formData.githubToken,
           owner: formData.owner,
           repo: formData.repo,
         }),
