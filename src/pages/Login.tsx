@@ -1,12 +1,14 @@
-import { useState, FormEvent, ChangeEvent } from 'react';
+import { useState, FormEvent, ChangeEvent, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useAnalysisContext } from '../contexts/AnalysisContext';
+import { useAuthCallbackError } from '../hooks/useAuthCallbackError.js';
 import Button from '../components/common/Button.tsx';
 import Input from '../components/common/Input.tsx';
 import Label from '../components/common/Label.tsx';
 import Badge from '../components/common/Badge.tsx';
 import OAuthButtons from '../components/auth/OAuthButtons.tsx';
+import AuthError from '../components/auth/AuthError.tsx';
 
 // Icons - using simple SVG icons inline
 const ZapIcon = () => (
@@ -126,6 +128,12 @@ function Login() {
   const clearError = useAuthStore((state) => state.clearError);
   const { clearAllAnalysisData } = useAnalysisContext();
 
+  useEffect(() => {
+    document.title = 'Sign in · FastFix';
+  }, []);
+
+  useAuthCallbackError(setLocalError);
+
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prevState) => ({
@@ -185,7 +193,7 @@ function Login() {
         <div>
           {/* Logo */}
           <div className='flex items-center gap-2 mb-12'>
-            <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary'>
+            <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
               <ZapIcon />
             </div>
             <span className='text-xl font-bold text-foreground'>FastFix</span>
@@ -194,9 +202,9 @@ function Login() {
           {/* Main Content */}
           <div className='space-y-8 max-w-md'>
             <div>
-              <h1 className='text-4xl font-bold text-foreground text-balance mb-4'>
+              <p className='text-4xl font-bold text-foreground text-balance mb-4'>
                 AI-Powered Website Optimization
-              </h1>
+              </p>
               <p className='text-lg text-muted-foreground text-balance'>
                 Diagnose, optimize, and fix your website's accessibility,
                 performance, and search rankings automatically.
@@ -242,7 +250,7 @@ function Login() {
         <div className='w-full max-w-md'>
           {/* Mobile Logo */}
           <div className='lg:hidden mb-8 text-center'>
-            <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary'>
+            <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
               <ZapIcon />
             </div>
             <span className='text-xl font-bold text-foreground'>FastFix</span>
@@ -250,20 +258,16 @@ function Login() {
 
           {/* Header */}
           <div className='mb-8'>
-            <h2 className='text-3xl font-bold text-foreground mb-2'>
+            <h1 className='text-3xl font-bold text-foreground mb-2'>
               Welcome back
-            </h2>
+            </h1>
             <p className='text-muted-foreground'>
               Enter your credentials to access your dashboard
             </p>
           </div>
 
           {/* Error Message */}
-          {displayError && (
-            <div className='mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm'>
-              {displayError}
-            </div>
-          )}
+          <AuthError message={displayError} />
 
           {/* Login Form */}
           <form onSubmit={handleSubmit} className='space-y-4'>
@@ -278,6 +282,11 @@ function Login() {
                 onChange={handleChange}
                 required
                 disabled={isLoading}
+                autoComplete='email'
+                autoCapitalize='none'
+                autoCorrect='off'
+                spellCheck={false}
+                aria-invalid={Boolean(displayError)}
                 className='h-11'
               />
             </div>
@@ -301,6 +310,8 @@ function Login() {
                   onChange={handleChange}
                   required
                   disabled={isLoading}
+                  autoComplete='current-password'
+                  aria-invalid={Boolean(displayError)}
                   className='h-11'
                 />
                 <button

@@ -1,9 +1,10 @@
-import { useState, FormEvent, ChangeEvent } from 'react';
+import { useState, FormEvent, ChangeEvent, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import Button from '../components/common/Button.tsx';
 import Input from '../components/common/Input.tsx';
 import Label from '../components/common/Label.tsx';
+import AuthError from '../components/auth/AuthError.tsx';
 
 function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -15,6 +16,10 @@ function ForgotPassword() {
   );
   const isLoading = useAuthStore((state) => state.isLoading);
   const clearError = useAuthStore((state) => state.clearError);
+
+  useEffect(() => {
+    document.title = 'Reset password · FastFix';
+  }, []);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -69,11 +74,7 @@ function ForgotPassword() {
               clearError();
             }}
           >
-            {localError && (
-              <div className='p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm'>
-                {localError}
-              </div>
-            )}
+            {localError && <AuthError message={localError} />}
             <div className='space-y-2'>
               <Label htmlFor='email'>Email address</Label>
               <Input
@@ -85,6 +86,7 @@ function ForgotPassword() {
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setEmail(e.target.value)
                 }
+                autoComplete='email'
                 required
                 disabled={isLoading}
                 className='h-11'

@@ -23,8 +23,8 @@ const GitHubConfig = lazy(() => import("./pages/GitHubConfig"));
 
 function App() {
   return (
-    <RadixThemeProvider>
-      <ThemeProvider>
+    <ThemeProvider>
+      <RadixThemeProvider>
         <AnalysisProvider>
           <ErrorBoundary fallbackMessage="The application encountered an unexpected error. Please refresh the page to continue.">
             <Suspense fallback={<LoadingState />}>
@@ -96,8 +96,8 @@ function App() {
             </Suspense>
           </ErrorBoundary>
         </AnalysisProvider>
-      </ThemeProvider>
-    </RadixThemeProvider>
+      </RadixThemeProvider>
+    </ThemeProvider>
   );
 }
 

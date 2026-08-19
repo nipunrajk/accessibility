@@ -8,11 +8,36 @@ interface RouteGuardProps {
   children: ReactNode;
 }
 
+const SESSION_CHECK_TIMEOUT_MS = 2500;
+
 function useSessionCheck() {
   const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(() => setIsChecking(false));
+    let cancelled = false;
+
+    const timeoutId = window.setTimeout(() => {
+      if (!cancelled) {
+        setIsChecking(false);
+      }
+    }, SESSION_CHECK_TIMEOUT_MS);
+
+    supabase.auth
+      .getSession()
+      .catch(() => {
+        // Treat a failed lookup as "no session" so auth screens still render.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          window.clearTimeout(timeoutId);
+          setIsChecking(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
   }, []);
 
   return isChecking;
@@ -20,7 +45,7 @@ function useSessionCheck() {
 
 /**
  * Blocks unauthenticated users and preserves the intended destination
- * so login can send them back after sign-in.
+ * so login can send them back after a successful sign-in.
  */
 export const ProtectedRoute = ({ children }: RouteGuardProps) => {
   const { isAuthenticated } = useAuthStore();
@@ -40,16 +65,13 @@ export const ProtectedRoute = ({ children }: RouteGuardProps) => {
 
 /**
  * Sends already-signed-in users away from login/signup/forgot-password.
+ * Unauthenticated visitors see the form immediately (no session spinner).
  */
 export const GuestRoute = ({ children }: RouteGuardProps) => {
   const { isAuthenticated } = useAuthStore();
   const isChecking = useSessionCheck();
 
-  if (isChecking) {
-    return <LoadingState />;
-  }
-
-  if (isAuthenticated) {
+  if (!isChecking && isAuthenticated) {
     return <Navigate to='/analyzer' replace />;
   }
 

@@ -92,7 +92,7 @@ export const authService = {
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: redirectTo('/analyzer'),
+        redirectTo: redirectTo('/login'),
       },
     });
 

@@ -1,12 +1,14 @@
-import { useState, FormEvent, ChangeEvent } from 'react';
+import { useState, FormEvent, ChangeEvent, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useAnalysisContext } from '../contexts/AnalysisContext';
+import { useAuthCallbackError } from '../hooks/useAuthCallbackError.js';
 import Button from '../components/common/Button.tsx';
 import Input from '../components/common/Input.tsx';
 import Label from '../components/common/Label.tsx';
 import Badge from '../components/common/Badge.tsx';
 import OAuthButtons from '../components/auth/OAuthButtons.tsx';
+import AuthError from '../components/auth/AuthError.tsx';
 
 // Icons - using simple SVG icons inline
 const ZapIcon = () => (
@@ -146,6 +148,12 @@ function SignUp() {
   const clearError = useAuthStore((state) => state.clearError);
   const { clearAllAnalysisData } = useAnalysisContext();
 
+  useEffect(() => {
+    document.title = 'Create account · FastFix';
+  }, []);
+
+  useAuthCallbackError(setLocalError);
+
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prevState) => ({
@@ -236,7 +244,7 @@ function SignUp() {
         <div>
           {/* Logo */}
           <div className='flex items-center gap-2 mb-12'>
-            <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary'>
+            <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
               <ZapIcon />
             </div>
             <span className='text-xl font-bold text-foreground'>FastFix</span>
@@ -245,9 +253,9 @@ function SignUp() {
           {/* Main Content */}
           <div className='space-y-8 max-w-md'>
             <div>
-              <h1 className='text-4xl font-bold text-foreground text-balance mb-4'>
+              <p className='text-4xl font-bold text-foreground text-balance mb-4'>
                 Start optimizing your websites today
-              </h1>
+              </p>
               <p className='text-lg text-muted-foreground text-balance'>
                 Join thousands of developers using AI-powered tools to build
                 faster, more accessible websites.
@@ -312,7 +320,7 @@ function SignUp() {
         <div className='w-full max-w-md'>
           {/* Mobile Logo */}
           <div className='lg:hidden mb-8 text-center'>
-            <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary'>
+            <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
               <ZapIcon />
             </div>
             <span className='text-xl font-bold text-foreground'>FastFix</span>
@@ -340,20 +348,16 @@ function SignUp() {
             <>
           {/* Header */}
           <div className='mb-8'>
-            <h2 className='text-3xl font-bold text-foreground mb-2'>
+            <h1 className='text-3xl font-bold text-foreground mb-2'>
               Create your account
-            </h2>
+            </h1>
             <p className='text-muted-foreground'>
               Start your 14-day free trial. No credit card required.
             </p>
           </div>
 
           {/* Error Message */}
-          {displayError && (
-            <div className='mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm'>
-              {displayError}
-            </div>
-          )}
+          <AuthError message={displayError} />
 
           {/* Signup Form */}
           <form onSubmit={handleSubmit} className='space-y-4'>
@@ -368,6 +372,7 @@ function SignUp() {
                 onChange={handleChange}
                 required
                 disabled={isLoading}
+                autoComplete='username'
                 className='h-11'
               />
             </div>
@@ -383,6 +388,10 @@ function SignUp() {
                 onChange={handleChange}
                 required
                 disabled={isLoading}
+                autoComplete='email'
+                autoCapitalize='none'
+                autoCorrect='off'
+                spellCheck={false}
                 className='h-11'
               />
             </div>
@@ -399,6 +408,7 @@ function SignUp() {
                   onChange={handleChange}
                   required
                   disabled={isLoading}
+                  autoComplete='new-password'
                   className='h-11'
                 />
                 <button
@@ -424,6 +434,7 @@ function SignUp() {
                   onChange={handleChange}
                   required
                   disabled={isLoading}
+                  autoComplete='new-password'
                   className='h-11'
                 />
                 <button
@@ -489,9 +500,14 @@ function SignUp() {
           </div>
 
           <OAuthButtons
-            disabled={isLoading}
+            disabled={isLoading || !agreedToTerms}
             onError={(message) => setLocalError(message)}
           />
+          {!agreedToTerms && (
+            <p className='mt-2 text-xs text-muted-foreground text-center'>
+              Agree to the terms above to continue with GitHub or Google.
+            </p>
+          )}
 
           {/* Sign In Link */}
           <div className='mt-6 text-center text-sm text-muted-foreground'>

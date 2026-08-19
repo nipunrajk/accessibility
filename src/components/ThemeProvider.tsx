@@ -1,9 +1,18 @@
+import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '@radix-ui/themes';
 import { ReactNode } from 'react';
 
-export default function ThemeProvider({ children }: { children: ReactNode }) {
+export default function RadixThemeProvider({ children }: { children: ReactNode }) {
+  const { isDark } = useTheme();
+
   return (
-    <Theme appearance="dark" accentColor="teal" grayColor="sand" radius="small" scaling="100%">
+    <Theme
+      appearance={isDark ? 'dark' : 'light'}
+      accentColor="teal"
+      grayColor="sand"
+      radius="small"
+      scaling="100%"
+    >
       {children}
     </Theme>
   );
