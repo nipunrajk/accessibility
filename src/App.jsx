@@ -1,54 +1,27 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { Suspense, lazy, useState, useEffect } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { Suspense, lazy } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import LoadingState from "./components/LoadingState";
 import RadixThemeProvider from "./components/ThemeProvider";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AnalysisProvider } from "./contexts/AnalysisContext";
-import { useAuthStore } from "./stores/authStore";
-import { supabase } from "./lib/supabase";
+import {
+  ProtectedRoute,
+  GuestRoute,
+  RootRedirect,
+} from "./components/ProtectedRoute";
 
-// Lazy load pages for better performance
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Terms = lazy(() => import("./pages/Terms"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const Analyzer = lazy(() => import("./pages/Analyzer"));
 const AIFix = lazy(() => import("./pages/AIFix"));
 const GitHubConfig = lazy(() => import("./pages/GitHubConfig"));
 
-/**
- * Wraps a route so only authenticated users can access it.
- * - Shows <LoadingState /> while the Supabase session is being verified on first render.
- * - Redirects unauthenticated users to /login, preserving the originally requested
- *   location in `state.from` so Login can redirect back after a successful sign-in.
- */
-function ProtectedRoute({ children }) {
-  const { isAuthenticated } = useAuthStore();
-  const location = useLocation();
-  // Start in the "checking" state so we never flash a redirect before the
-  // initial Supabase session round-trip completes.
-  const [isChecking, setIsChecking] = useState(true);
-
-  useEffect(() => {
-    // supabase.auth.getSession() resolves from the SDK's local cache on the
-    // next microtask tick, so this adds at most one render cycle of delay.
-    supabase.auth.getSession().then(() => setIsChecking(false));
-  }, []);
-
-  if (isChecking) {
-    return <LoadingState />;
-  }
-
-  if (!isAuthenticated) {
-    // Pass the current location so Login can redirect the user back after sign-in.
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  return <>{children}</>;
-}
-
 function App() {
-  const { isAuthenticated } = useAuthStore();
-
   return (
     <RadixThemeProvider>
       <ThemeProvider>
@@ -56,22 +29,36 @@ function App() {
           <ErrorBoundary fallbackMessage="The application encountered an unexpected error. Please refresh the page to continue.">
             <Suspense fallback={<LoadingState />}>
               <Routes>
-                {/* Root redirects based on authentication state */}
+                <Route path="/" element={<RootRedirect />} />
+
                 <Route
-                  path="/"
+                  path="/signup"
                   element={
-                    <Navigate
-                      to={isAuthenticated ? "/analyzer" : "/login"}
-                      replace
-                    />
+                    <GuestRoute>
+                      <SignUp />
+                    </GuestRoute>
                   }
                 />
+                <Route
+                  path="/login"
+                  element={
+                    <GuestRoute>
+                      <Login />
+                    </GuestRoute>
+                  }
+                />
+                <Route
+                  path="/forgot-password"
+                  element={
+                    <GuestRoute>
+                      <ForgotPassword />
+                    </GuestRoute>
+                  }
+                />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
 
-                {/* Public routes */}
-                <Route path="/signup" element={<SignUp />} />
-                <Route path="/login" element={<Login />} />
-
-                {/* Protected routes — require authentication */}
                 <Route
                   path="/analyzer"
                   element={
@@ -104,6 +91,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
           </ErrorBoundary>

@@ -4,13 +4,35 @@ import type {
   AuthState,
   LoginCredentials,
   RegisterCredentials,
+  RegisterResult,
+  OAuthProvider,
 } from '../types/auth';
 import { authService } from '../services/authService';
 import { supabase } from '../lib/supabase';
 
+function mapSessionUser(session: {
+  user: {
+    id: string;
+    email?: string | null;
+    user_metadata?: { username?: string };
+  };
+  access_token: string;
+}) {
+  return {
+    user: {
+      id: session.user.id,
+      email: session.user.email || '',
+      username: session.user.user_metadata?.username,
+      user_metadata: session.user.user_metadata,
+    },
+    token: session.access_token,
+    isAuthenticated: true,
+  };
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       user: null,
       token: null,
       isAuthenticated: false,
@@ -37,10 +59,24 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      register: async (credentials: RegisterCredentials) => {
+      register: async (
+        credentials: RegisterCredentials
+      ): Promise<RegisterResult> => {
         set({ isLoading: true, error: null });
         try {
           const response = await authService.register(credentials);
+
+          if (response.needsEmailConfirmation) {
+            set({
+              user: null,
+              token: null,
+              isAuthenticated: false,
+              isLoading: false,
+              error: null,
+            });
+            return { needsEmailConfirmation: true };
+          }
+
           set({
             user: response.user,
             token: response.session?.access_token || null,
@@ -48,6 +84,7 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false,
             error: null,
           });
+          return {};
         } catch (error) {
           set({
             error:
@@ -58,19 +95,69 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
+      loginWithOAuth: async (provider: OAuthProvider) => {
+        set({ isLoading: true, error: null });
+        try {
+          await authService.loginWithOAuth(provider);
+        } catch (error) {
+          set({
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Social sign-in failed',
+            isLoading: false,
+          });
+          throw error;
+        }
+      },
+
       logout: async () => {
         try {
           await authService.logout();
+        } catch {
+          // Always clear local session so the UI cannot stay signed in.
+        } finally {
           set({
             user: null,
             token: null,
             isAuthenticated: false,
             error: null,
+            isLoading: false,
           });
+        }
+      },
+
+      requestPasswordReset: async (email: string) => {
+        set({ isLoading: true, error: null });
+        try {
+          await authService.requestPasswordReset(email);
+          set({ isLoading: false, error: null });
         } catch (error) {
           set({
-            error: error instanceof Error ? error.message : 'Logout failed',
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Password reset failed',
+            isLoading: false,
           });
+          throw error;
+        }
+      },
+
+      updatePassword: async (password: string) => {
+        set({ isLoading: true, error: null });
+        try {
+          await authService.updatePassword(password);
+          set({ isLoading: false, error: null });
+        } catch (error) {
+          set({
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Could not update password',
+            isLoading: false,
+          });
+          throw error;
         }
       },
 
@@ -80,26 +167,15 @@ export const useAuthStore = create<AuthState>()(
       name: 'auth-storage',
       partialize: (state) => ({
         user: state.user,
-        token: state.token,
         isAuthenticated: state.isAuthenticated,
       }),
     }
   )
 );
 
-// Initialize auth state from Supabase session on app load
 supabase.auth.getSession().then(({ data: { session } }) => {
   if (session?.user) {
-    useAuthStore.setState({
-      user: {
-        id: session.user.id,
-        email: session.user.email || '',
-        username: session.user.user_metadata?.username,
-        user_metadata: session.user.user_metadata,
-      },
-      token: session.access_token,
-      isAuthenticated: true,
-    });
+    useAuthStore.setState(mapSessionUser(session));
   } else {
     useAuthStore.setState({
       user: null,
@@ -109,19 +185,9 @@ supabase.auth.getSession().then(({ data: { session } }) => {
   }
 });
 
-// Listen for auth state changes
 supabase.auth.onAuthStateChange((_event, session) => {
   if (session?.user) {
-    useAuthStore.setState({
-      user: {
-        id: session.user.id,
-        email: session.user.email || '',
-        username: session.user.user_metadata?.username,
-        user_metadata: session.user.user_metadata,
-      },
-      token: session.access_token,
-      isAuthenticated: true,
-    });
+    useAuthStore.setState(mapSessionUser(session));
   } else {
     useAuthStore.setState({
       user: null,

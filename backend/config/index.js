@@ -3,8 +3,8 @@
  * Aggregates all configuration from various config files
  */
 
-import appConfig from './app.config.js';
-import aiConfig from './ai.config.js';
+import appConfig from "./app.config.js";
+import aiConfig from "./ai.config.js";
 
 /**
  * Main configuration object
@@ -26,7 +26,7 @@ export function validateConfig() {
 
   // Validate server configuration
   if (!config.app.server.port) {
-    errors.push('Server port is not configured');
+    errors.push("Server port is not configured");
   }
 
   // Validate port is a valid number
@@ -42,29 +42,41 @@ export function validateConfig() {
       errors.push(
         `Unknown AI provider: ${
           config.ai.provider
-        }. Available providers: ${Object.keys(config.ai.providers).join(', ')}`
+        }. Available providers: ${Object.keys(config.ai.providers).join(", ")}`,
       );
     }
 
     // Check if API key is required but missing
-    const needsApiKey = config.ai.provider !== 'ollama';
+    const needsApiKey = config.ai.provider !== "ollama";
     if (needsApiKey && !config.ai.apiKey) {
       console.warn(
-        `⚠️  AI provider "${config.ai.provider}" requires an API key but AI_API_KEY is not set. AI features will be unavailable.`
+        `⚠️  AI provider "${config.ai.provider}" requires an API key but AI_API_KEY is not set. AI features will be unavailable.`,
+      );
+    }
+  }
+
+  if (!config.app.supabase.url || !config.app.supabase.anonKey) {
+    if (config.app.server.env === "production") {
+      errors.push(
+        "SUPABASE_URL and SUPABASE_ANON_KEY are required in production to protect API routes",
+      );
+    } else {
+      console.warn(
+        "⚠️  SUPABASE_URL / SUPABASE_ANON_KEY are not set. API routes will reject requests until they are configured.",
       );
     }
   }
 
   // Validate analysis configuration
   if (config.app.analysis.maxPages < 1) {
-    errors.push('Max pages to scan must be at least 1');
+    errors.push("Max pages to scan must be at least 1");
   }
 
   if (errors.length > 0) {
     throw new Error(
       `Configuration validation failed:\n${errors
         .map((e) => `  - ${e}`)
-        .join('\n')}`
+        .join("\n")}`,
     );
   }
 
@@ -81,7 +93,7 @@ export function getAIProviderConfig() {
     return null;
   }
 
-  const needsApiKey = config.ai.provider !== 'ollama';
+  const needsApiKey = config.ai.provider !== "ollama";
   const available = !needsApiKey || !!config.ai.apiKey;
 
   return {

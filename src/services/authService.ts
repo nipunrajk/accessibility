@@ -4,7 +4,25 @@ import type {
   RegisterCredentials,
   AuthResponse,
   User,
+  OAuthProvider,
 } from '../types/auth';
+
+function mapUser(user: {
+  id: string;
+  email?: string | null;
+  user_metadata?: { username?: string };
+}): User {
+  return {
+    id: user.id,
+    email: user.email || '',
+    username: user.user_metadata?.username,
+    user_metadata: user.user_metadata,
+  };
+}
+
+function redirectTo(path: string) {
+  return `${window.location.origin}${path}`;
+}
 
 export const authService = {
   async login(credentials: LoginCredentials): Promise<AuthResponse> {
@@ -22,12 +40,7 @@ export const authService = {
     }
 
     return {
-      user: {
-        id: data.user.id,
-        email: data.user.email || '',
-        username: data.user.user_metadata?.username,
-        user_metadata: data.user.user_metadata,
-      },
+      user: mapUser(data.user),
       session: {
         access_token: data.session.access_token,
         refresh_token: data.session.refresh_token,
@@ -43,6 +56,7 @@ export const authService = {
         data: {
           username: credentials.username,
         },
+        emailRedirectTo: redirectTo('/login'),
       },
     });
 
@@ -54,25 +68,54 @@ export const authService = {
       throw new Error('Registration failed');
     }
 
-    // If no session, it means email confirmation is required
     if (!data.session) {
-      throw new Error(
-        'Please check your email to confirm your account before logging in'
-      );
+      return {
+        user: mapUser(data.user),
+        session: null,
+        needsEmailConfirmation: true,
+      };
     }
 
     return {
       user: {
-        id: data.user.id,
-        email: data.user.email || '',
+        ...mapUser(data.user),
         username: credentials.username,
-        user_metadata: data.user.user_metadata,
       },
       session: {
         access_token: data.session.access_token,
         refresh_token: data.session.refresh_token,
       },
     };
+  },
+
+  async loginWithOAuth(provider: OAuthProvider): Promise<void> {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: redirectTo('/analyzer'),
+      },
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: redirectTo('/reset-password'),
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  },
+
+  async updatePassword(password: string): Promise<void> {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      throw new Error(error.message);
+    }
   },
 
   async logout(): Promise<void> {
@@ -92,12 +135,7 @@ export const authService = {
       return null;
     }
 
-    return {
-      id: user.id,
-      email: user.email || '',
-      username: user.user_metadata?.username,
-      user_metadata: user.user_metadata,
-    };
+    return mapUser(user);
   },
 
   async refreshSession() {

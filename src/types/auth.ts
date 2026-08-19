@@ -18,12 +18,19 @@ export interface RegisterCredentials {
   password: string;
 }
 
+export type OAuthProvider = 'github' | 'google';
+
 export interface AuthResponse {
   user: User;
   session: {
     access_token: string;
     refresh_token: string;
   } | null;
+  needsEmailConfirmation?: boolean;
+}
+
+export interface RegisterResult {
+  needsEmailConfirmation?: boolean;
 }
 
 export interface AuthState {
@@ -33,7 +40,10 @@ export interface AuthState {
   isLoading: boolean;
   error: string | null;
   login: (credentials: LoginCredentials) => Promise<void>;
-  register: (credentials: RegisterCredentials) => Promise<void>;
-  logout: () => void;
+  register: (credentials: RegisterCredentials) => Promise<RegisterResult>;
+  loginWithOAuth: (provider: OAuthProvider) => Promise<void>;
+  logout: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
   clearError: () => void;
 }

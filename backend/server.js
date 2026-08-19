@@ -25,6 +25,7 @@ import { errorHandler, asyncHandler } from "./middleware/errorHandler.js";
 import screenshotRoutes from "./routes/screenshot.js";
 import logger from "./utils/logger.js";
 import { config, validateConfig } from "./config/index.js";
+import { requireAuth } from "./middleware/auth.js";
 
 // Validate configuration on startup
 try {
@@ -52,6 +53,16 @@ app.use(
   express.urlencoded({ extended: true, limit: config.app.request.sizeLimit }),
 );
 
+app.get("/health", (req, res) => {
+  res.json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+  });
+});
+
+app.use(requireAuth);
+
 // Routes with async error handling
 app.post("/analyze", asyncHandler(analysisController.analyzeWebsite));
 app.post("/api/scan-elements", asyncHandler(analysisController.scanElements));
@@ -72,15 +83,6 @@ app.use("/api/axe", axeRoutes);
 // Screenshot routes (new functionality)
 app.use("/api/screenshot", screenshotRoutes);
 
-// Health check endpoint
-app.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
-});
-
 // Debug endpoint to check environment variables
 app.get("/debug/env", (req, res) => {
   res.json({
@@ -90,11 +92,13 @@ app.get("/debug/env", (req, res) => {
       : "Not set",
     AI_MODEL: config.ai.model || "Not set",
     NODE_ENV: config.app.server.env || "Not set",
-    BROWSERCAT_API_KEY: process.env.BROWSERCAT_API_KEY ? "Set (length: " + process.env.BROWSERCAT_API_KEY.length + ")" : "Not set",
+    BROWSERCAT_API_KEY: process.env.BROWSERCAT_API_KEY
+      ? "Set (length: " + process.env.BROWSERCAT_API_KEY.length + ")"
+      : "Not set",
   });
 });
 
-import puppeteer from 'puppeteer';
+import puppeteer from "puppeteer";
 app.get("/debug/browsercat", async (req, res) => {
   try {
     const key = process.env.BROWSERCAT_API_KEY;
@@ -102,10 +106,10 @@ app.get("/debug/browsercat", async (req, res) => {
       return res.json({ error: "No API key" });
     }
     const browser = await puppeteer.connect({
-      browserWSEndpoint: 'wss://api.browsercat.com/connect',
-      headers: { 'Api-Key': key }
+      browserWSEndpoint: "wss://api.browsercat.com/connect",
+      headers: { "Api-Key": key },
     });
-    const page = await browser.newPage();
+    await browser.newPage();
     await browser.close();
     res.json({ success: true, message: "BrowserCat connected successfully" });
   } catch (err) {

@@ -4,6 +4,7 @@ import { Header } from "../components/Header";
 import { useAnalysis } from "../hooks/useAnalysis";
 import LoadingState from "../components/LoadingState";
 import { config } from "../config/index.js";
+import { authFetch } from "../utils/authFetch.js";
 import ErrorState from "../components/ErrorState";
 import ViolationsTable from "../features/analyzer/ViolationsTable";
 import ScoreBoard from "../features/analyzer/ScoreBoard";
@@ -26,7 +27,6 @@ import {
   Download,
   Share2,
   ExternalLink,
-  ZoomIn,
   Info,
   Shield,
   RefreshCw,
@@ -85,33 +85,36 @@ export default function Analyzer() {
       setScreenshotLoading(true);
       setScreenshotError(null);
       try {
-        const response = await fetch(`${config.api.baseUrl}/api/screenshot/capture`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
+        const response = await authFetch(
+          `${config.api.baseUrl}/api/screenshot/capture`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              url: websiteUrl,
+              options: {
+                width: selectedDevice === "desktop" ? 1200 : 375,
+                height: selectedDevice === "desktop" ? 800 : 667,
+              },
+            }),
           },
-          body: JSON.stringify({
-            url: websiteUrl,
-            options: {
-              width: selectedDevice === 'desktop' ? 1200 : 375,
-              height: selectedDevice === 'desktop' ? 800 : 667,
-            }
-          })
-        });
-        
+        );
+
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
-        
+
         const data = await response.json();
         if (data.success) {
           setScreenshotUrl(data.screenshot);
         } else {
-          setScreenshotError(data.error || 'Failed to capture screenshot');
+          setScreenshotError(data.error || "Failed to capture screenshot");
         }
       } catch (err) {
-        console.error('Error fetching screenshot:', err);
-        setScreenshotError('Failed to capture screenshot');
+        console.error("Error fetching screenshot:", err);
+        setScreenshotError("Failed to capture screenshot");
       } finally {
         setScreenshotLoading(false);
       }
@@ -165,18 +168,6 @@ export default function Analyzer() {
   const isEmptyResult =
     !!displayResults &&
     Object.values(displayResults.scores).every((s) => s == null || s === 0);
-
-  const getScoreColor = (score) => {
-    if (score >= 90) return "text-success";
-    if (score >= 50) return "text-warning";
-    return "text-destructive";
-  };
-
-  const getScoreBgColor = (score) => {
-    if (score >= 90) return "bg-success/10 border-success/20";
-    if (score >= 50) return "bg-warning/10 border-warning/20";
-    return "bg-destructive/10 border-destructive/20";
-  };
 
   const formatMs = (ms) => {
     if (ms == null) return "N/A";

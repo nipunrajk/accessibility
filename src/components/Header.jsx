@@ -11,19 +11,18 @@ import {
   Text,
 } from "@radix-ui/themes";
 import { useAuthStore } from "../stores/authStore";
+import { useAnalysisContext } from "../contexts/AnalysisContext";
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
+  const { clearAllAnalysisData } = useAnalysisContext();
 
   const handleLogout = async () => {
     setMenuOpen(false);
-    try {
-      await logout();
-    } catch (e) {
-      console.error("Logout failed", e);
-    }
+    clearAllAnalysisData();
+    await logout();
     navigate("/login");
   };
 

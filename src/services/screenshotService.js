@@ -1,4 +1,5 @@
-import { config } from '../config/index.js';
+import { config } from "../config/index.js";
+import { authFetch } from "../utils/authFetch.js";
 
 class ScreenshotService {
   constructor() {
@@ -14,10 +15,10 @@ class ScreenshotService {
    */
   async captureIssueWiseScreenshots(url, issues, options = {}) {
     try {
-      const response = await fetch(`${this.baseUrl}/issue-wise`, {
-        method: 'POST',
+      const response = await authFetch(`${this.baseUrl}/issue-wise`, {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           url,
@@ -36,7 +37,7 @@ class ScreenshotService {
 
       return await response.json();
     } catch (error) {
-      console.error('Failed to capture issue-wise screenshots:', error);
+      console.error("Failed to capture issue-wise screenshots:", error);
       throw error;
     }
   }
@@ -50,10 +51,10 @@ class ScreenshotService {
    */
   async captureWithHighlights(url, issues, options = {}) {
     try {
-      const response = await fetch(`${this.baseUrl}/highlight`, {
-        method: 'POST',
+      const response = await authFetch(`${this.baseUrl}/highlight`, {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           url,
@@ -73,7 +74,7 @@ class ScreenshotService {
 
       return await response.json();
     } catch (error) {
-      console.error('Failed to capture screenshot with highlights:', error);
+      console.error("Failed to capture screenshot with highlights:", error);
       throw error;
     }
   }
@@ -83,8 +84,8 @@ class ScreenshotService {
    * @param {string} dataUrl - Base64 data URL
    * @param {string} filename - Filename for download
    */
-  downloadScreenshot(dataUrl, filename = 'screenshot.png') {
-    const link = document.createElement('a');
+  downloadScreenshot(dataUrl, filename = "screenshot.png") {
+    const link = document.createElement("a");
     link.href = dataUrl;
     link.download = filename;
     document.body.appendChild(link);
@@ -98,14 +99,14 @@ class ScreenshotService {
    */
   async listScreenshots() {
     try {
-      const response = await fetch(`${this.baseUrl}/list`);
+      const response = await authFetch(`${this.baseUrl}/list`);
       if (!response.ok) {
         throw new Error(`Screenshot API error: ${response.statusText}`);
       }
       const data = await response.json();
       return data.screenshots || [];
     } catch (error) {
-      console.error('Failed to list screenshots:', error);
+      console.error("Failed to list screenshots:", error);
       return [];
     }
   }
@@ -117,12 +118,12 @@ class ScreenshotService {
    */
   async deleteScreenshot(filename) {
     try {
-      const response = await fetch(`${this.baseUrl}/${filename}`, {
-        method: 'DELETE',
+      const response = await authFetch(`${this.baseUrl}/${filename}`, {
+        method: "DELETE",
       });
       return await response.json();
     } catch (error) {
-      console.error('Failed to delete screenshot:', error);
+      console.error("Failed to delete screenshot:", error);
       throw error;
     }
   }
@@ -134,16 +135,16 @@ class ScreenshotService {
    */
   async cleanOldScreenshots(maxAgeHours = 24) {
     try {
-      const response = await fetch(`${this.baseUrl}/clean`, {
-        method: 'POST',
+      const response = await authFetch(`${this.baseUrl}/clean`, {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({ maxAgeHours }),
       });
       return await response.json();
     } catch (error) {
-      console.error('Failed to clean old screenshots:', error);
+      console.error("Failed to clean old screenshots:", error);
       throw error;
     }
   }

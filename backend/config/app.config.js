@@ -57,6 +57,15 @@ export const appConfig = {
     apiBaseUrl: "https://api.github.com",
     minTokenLength: 10,
   },
+
+  // Supabase Auth (used by requireAuth middleware)
+  supabase: {
+    url: process.env.SUPABASE_URL || "",
+    anonKey:
+      process.env.SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      "",
+  },
 };
 
 export default appConfig;

@@ -3,9 +3,10 @@
  * Centralized API communication with error handling, retry logic, and interceptors
  */
 
-import { config } from '../../config/index.js';
-import logger from '../../utils/logger.js';
-import { createNetworkError } from '../../utils/errorHandler.js';
+import { config } from "../../config/index.js";
+import logger from "../../utils/logger.js";
+import { createNetworkError } from "../../utils/errorHandler.js";
+import { getAuthHeaders } from "../../utils/authFetch.js";
 
 /**
  * @typedef {Object} RequestOptions
@@ -30,6 +31,17 @@ class ApiService {
     // Request/Response interceptors
     this.requestInterceptors = [];
     this.responseInterceptors = [];
+
+    this.addRequestInterceptor(async (requestConfig) => {
+      const authHeaders = await getAuthHeaders();
+      return {
+        ...requestConfig,
+        headers: {
+          ...requestConfig.headers,
+          ...authHeaders,
+        },
+      };
+    });
   }
 
   /**
@@ -96,12 +108,12 @@ class ApiService {
    */
   _isRetryableError(error) {
     // Network errors are retryable
-    if (error.name === 'TypeError' && error.message.includes('fetch')) {
+    if (error.name === "TypeError" && error.message.includes("fetch")) {
       return true;
     }
 
     // Timeout errors are retryable
-    if (error.name === 'AbortError') {
+    if (error.name === "AbortError") {
       return true;
     }
 
@@ -126,12 +138,12 @@ class ApiService {
    * @throws {Error} When request fails after all retries
    */
   async request(endpoint, options = {}) {
-    const url = endpoint.startsWith('http')
+    const url = endpoint.startsWith("http")
       ? endpoint
       : `${this.baseURL}${endpoint}`;
 
     let config = {
-      method: options.method || 'GET',
+      method: options.method || "GET",
       headers: {
         ...this.defaultHeaders,
         ...options.headers,
@@ -162,9 +174,9 @@ class ApiService {
         };
 
         // Add body for non-GET requests
-        if (config.body && config.method !== 'GET') {
+        if (config.body && config.method !== "GET") {
           fetchConfig.body =
-            typeof config.body === 'string'
+            typeof config.body === "string"
               ? config.body
               : JSON.stringify(config.body);
         }
@@ -178,28 +190,27 @@ class ApiService {
         clearTimeout(timeoutId);
 
         // Apply response interceptors
-        const interceptedResponse = await this._applyResponseInterceptors(
-          response
-        );
+        const interceptedResponse =
+          await this._applyResponseInterceptors(response);
 
         // Handle non-OK responses
         if (!interceptedResponse.ok) {
           const error = new Error(
-            `HTTP ${interceptedResponse.status}: ${interceptedResponse.statusText}`
+            `HTTP ${interceptedResponse.status}: ${interceptedResponse.statusText}`,
           );
           error.status = interceptedResponse.status;
           error.statusText = interceptedResponse.statusText;
 
           // Try to parse error body
           try {
-            const contentType = interceptedResponse.headers.get('content-type');
-            if (contentType?.includes('application/json')) {
+            const contentType = interceptedResponse.headers.get("content-type");
+            if (contentType?.includes("application/json")) {
               const errorData = await interceptedResponse.json();
               error.data = errorData;
               error.message =
                 errorData.error || errorData.message || error.message;
             }
-          } catch (parseError) {
+          } catch {
             // Ignore parse errors
           }
 
@@ -207,15 +218,15 @@ class ApiService {
         }
 
         // Handle different content types
-        const contentType = interceptedResponse.headers.get('content-type');
+        const contentType = interceptedResponse.headers.get("content-type");
 
-        if (contentType?.includes('text/event-stream')) {
+        if (contentType?.includes("text/event-stream")) {
           // Return response for SSE handling
           logger.success(
-            `API Request successful [${config.method}] ${url} (SSE)`
+            `API Request successful [${config.method}] ${url} (SSE)`,
           );
           return interceptedResponse;
-        } else if (contentType?.includes('application/json')) {
+        } else if (contentType?.includes("application/json")) {
           const data = await interceptedResponse.json();
           logger.success(`API Request successful [${config.method}] ${url}`);
           return data;
@@ -255,7 +266,7 @@ class ApiService {
     const networkError = createNetworkError(
       `Request failed: ${lastError.message}`,
       lastError,
-      { url, method: config.method }
+      { url, method: config.method },
     );
 
     logger.error(
@@ -264,7 +275,7 @@ class ApiService {
       {
         url,
         method: config.method,
-      }
+      },
     );
 
     throw networkError;
@@ -277,7 +288,7 @@ class ApiService {
    * @returns {Promise<any>} Response data
    */
   async get(endpoint, options = {}) {
-    return this.request(endpoint, { ...options, method: 'GET' });
+    return this.request(endpoint, { ...options, method: "GET" });
   }
 
   /**
@@ -290,7 +301,7 @@ class ApiService {
   async post(endpoint, data, options = {}) {
     return this.request(endpoint, {
       ...options,
-      method: 'POST',
+      method: "POST",
       body: data,
     });
   }
@@ -305,7 +316,7 @@ class ApiService {
   async put(endpoint, data, options = {}) {
     return this.request(endpoint, {
       ...options,
-      method: 'PUT',
+      method: "PUT",
       body: data,
     });
   }
@@ -317,7 +328,7 @@ class ApiService {
    * @returns {Promise<any>} Response data
    */
   async delete(endpoint, options = {}) {
-    return this.request(endpoint, { ...options, method: 'DELETE' });
+    return this.request(endpoint, { ...options, method: "DELETE" });
   }
 
   /**
@@ -330,7 +341,7 @@ class ApiService {
   async patch(endpoint, data, options = {}) {
     return this.request(endpoint, {
       ...options,
-      method: 'PATCH',
+      method: "PATCH",
       body: data,
     });
   }
