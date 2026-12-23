@@ -50,6 +50,10 @@ export default function Analyzer() {
   const [screenshotUrl, setScreenshotUrl] = useState(null);
   const [screenshotLoading, setScreenshotLoading] = useState(false);
   const [screenshotError, setScreenshotError] = useState(null);
+
+  useEffect(() => {
+    document.title = "FastFix";
+  }, []);
   const {
     loading,
     results,

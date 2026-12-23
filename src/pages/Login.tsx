@@ -191,12 +191,12 @@ function Login() {
       <div className='hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary/10 via-accent/5 to-background p-12 flex-col justify-between'>
         <div>
           {/* Logo */}
-          <div className='flex items-center gap-2 mb-12'>
+          <Link to='/analyzer' className='inline-flex items-center gap-2 mb-12'>
             <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
               <ZapIcon />
             </div>
             <span className='text-xl font-bold text-foreground'>FastFix</span>
-          </div>
+          </Link>
 
           {/* Main Content */}
           <div className='space-y-8 max-w-md'>
@@ -249,10 +249,12 @@ function Login() {
         <div className='w-full max-w-md'>
           {/* Mobile Logo */}
           <div className='lg:hidden mb-8 text-center'>
-            <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
-              <ZapIcon />
-            </div>
-            <span className='text-xl font-bold text-foreground'>FastFix</span>
+            <Link to='/analyzer' className='inline-block'>
+              <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground'>
+                <ZapIcon />
+              </div>
+              <span className='text-xl font-bold text-foreground'>FastFix</span>
+            </Link>
           </div>
 
           {/* Header */}
@@ -348,11 +350,18 @@ function Login() {
           />
 
           {/* Sign Up Link */}
-          <div className='mt-6 text-center text-sm text-muted-foreground'>
-            Don't have an account?{' '}
-            <Link to='/signup' className='text-primary font-medium hover:underline'>
-              Create account
-            </Link>
+          <div className='mt-6 text-center text-sm text-muted-foreground space-y-2'>
+            <p>
+              Don't have an account?{' '}
+              <Link to='/signup' className='text-primary font-medium hover:underline'>
+                Create account
+              </Link>
+            </p>
+            <p>
+              <Link to='/analyzer' className='text-muted-foreground hover:text-foreground hover:underline'>
+                Continue to analyzer without signing in
+              </Link>
+            </p>
           </div>
 
           {/* Trusted By Section */}

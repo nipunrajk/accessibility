@@ -60,22 +60,8 @@ function App() {
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/privacy" element={<Privacy />} />
 
-                <Route
-                  path="/analyzer"
-                  element={
-                    <ProtectedRoute>
-                      <Analyzer />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/analyze/:id"
-                  element={
-                    <ProtectedRoute>
-                      <Analyzer />
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/analyzer" element={<Analyzer />} />
+                <Route path="/analyze/:id" element={<Analyzer />} />
                 <Route
                   path="/schedules"
                   element={
