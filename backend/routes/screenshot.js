@@ -2,6 +2,7 @@ import express from "express";
 import screenshotService from "../services/screenshotService.js";
 import logger from "../utils/logger.js";
 import { validateUrl } from "../utils/validation.js";
+import { assertPublicUrl } from "../utils/url-guard.js";
 import { sanitizeScanSession } from "../utils/scan-session.js";
 
 const router = express.Router();
@@ -19,7 +20,7 @@ router.post("/capture", async (req, res) => {
     }
 
     // Validate URL
-    const validatedUrl = validateUrl(url);
+    const validatedUrl = await assertPublicUrl(validateUrl(url));
     const session = sanitizeScanSession(rawSession, validatedUrl);
 
     const result = await screenshotService.captureScreenshot(
@@ -29,9 +30,11 @@ router.post("/capture", async (req, res) => {
     res.json(result);
   } catch (error) {
     logger.error("Screenshot API error", error, { url: req.body.url });
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -48,7 +51,7 @@ router.post("/highlight", async (req, res) => {
       });
     }
 
-    const validatedUrl = validateUrl(url);
+    const validatedUrl = await assertPublicUrl(validateUrl(url));
 
     const result = await screenshotService.captureWithHighlights(
       validatedUrl,
@@ -60,9 +63,11 @@ router.post("/highlight", async (req, res) => {
     logger.error("Screenshot highlight API error", error, {
       url: req.body.url,
     });
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -79,7 +84,7 @@ router.post("/comparison", async (req, res) => {
       });
     }
 
-    const validatedUrl = validateUrl(url);
+    const validatedUrl = await assertPublicUrl(validateUrl(url));
 
     const result = await screenshotService.generateBeforeAfterComparison(
       validatedUrl,
@@ -91,9 +96,11 @@ router.post("/comparison", async (req, res) => {
     logger.error("Screenshot comparison API error", error, {
       url: req.body.url,
     });
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -117,7 +124,7 @@ router.post("/issue-wise", async (req, res) => {
       });
     }
 
-    const validatedUrl = validateUrl(url);
+    const validatedUrl = await assertPublicUrl(validateUrl(url));
 
     const result = await screenshotService.captureIssueWiseScreenshots(
       validatedUrl,
@@ -129,9 +136,11 @@ router.post("/issue-wise", async (req, res) => {
     logger.error("Issue-wise screenshot API error", error, {
       url: req.body.url,
     });
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -143,9 +152,11 @@ router.get("/list", async (req, res) => {
     res.json({ success: true, screenshots });
   } catch (error) {
     logger.error("List screenshots API error", error);
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -158,9 +169,11 @@ router.delete("/:filename", async (req, res) => {
     res.json(result);
   } catch (error) {
     logger.error("Delete screenshot API error", error);
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });
@@ -173,9 +186,11 @@ router.post("/clean", async (req, res) => {
     res.json(result);
   } catch (error) {
     logger.error("Clean screenshots API error", error);
-    res.status(500).json({
+    const isValidation =
+      error?.name === "ValidationError" || error?.statusCode === 400;
+    res.status(isValidation ? 400 : 500).json({
       success: false,
-      error: "Internal server error",
+      error: isValidation ? error.message : "Internal server error",
     });
   }
 });

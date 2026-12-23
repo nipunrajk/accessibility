@@ -19,6 +19,16 @@ vi.mock("../../services/analysis/analysis-orchestrator.service.js", () => ({
   },
 }));
 
+vi.mock("node:dns/promises", () => ({
+  default: {
+    lookup: vi.fn(async (host) =>
+      host === "internal.example.com"
+        ? [{ address: "10.0.0.5", family: 4 }]
+        : [{ address: "93.184.216.34", family: 4 }],
+    ),
+  },
+}));
+
 vi.mock("../../utils/logger.js", () => ({
   default: {
     info: vi.fn(),
@@ -35,16 +45,22 @@ describe("schedule.service", () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: true });
   });
 
-  it("rejects non-HTTPS and localhost webhooks", () => {
-    expect(() => sanitizeWebhookUrl("http://hooks.example.com")).toThrow(
+  it("rejects non-HTTPS, localhost and private-network webhooks", async () => {
+    await expect(
+      sanitizeWebhookUrl("http://hooks.example.com"),
+    ).rejects.toThrow(ValidationError);
+    await expect(sanitizeWebhookUrl("https://localhost/hook")).rejects.toThrow(
       ValidationError,
     );
-    expect(() => sanitizeWebhookUrl("https://localhost/hook")).toThrow(
-      ValidationError,
-    );
-    expect(sanitizeWebhookUrl("https://hooks.example.com/fastfix")).toContain(
-      "https://hooks.example.com/fastfix",
-    );
+    await expect(
+      sanitizeWebhookUrl("https://169.254.169.254/latest"),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      sanitizeWebhookUrl("https://internal.example.com/hook"),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      sanitizeWebhookUrl("https://hooks.example.com/fastfix"),
+    ).resolves.toContain("https://hooks.example.com/fastfix");
   });
 
   it("rejects invalid intervals", async () => {

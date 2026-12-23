@@ -10,7 +10,13 @@ function getSupabaseConfig() {
   const anonKey =
     process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "";
 
-  return { url, anonKey, configured: Boolean(url && anonKey) };
+  const configured = Boolean(url && anonKey && !url.includes("your-project"));
+  const authRequired =
+    process.env.AUTH_REQUIRED === "true" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.AUTH_REQUIRED !== "false");
+
+  return { url, anonKey, configured, authRequired };
 }
 
 /**
@@ -101,9 +107,26 @@ function isAuthorizedScheduleTick(req) {
   return provided === secret;
 }
 
+const PUBLIC_ANALYZER_ROUTES = new Set([
+  "POST /analyze",
+  "POST /api/scan-elements",
+  "POST /api/screenshot/capture",
+]);
+
+function isPublicAnalyzerRoute(req) {
+  const rawPath = (req.path || req.originalUrl || "").split("?")[0];
+  const normalizedPath = rawPath.replace(/\/+$/, "") || "/";
+  return PUBLIC_ANALYZER_ROUTES.has(
+    `${String(req.method || "").toUpperCase()} ${normalizedPath}`,
+  );
+}
+
 /**
- * Requires a valid Supabase session on every API request except public routes.
- * Skipped only in the test environment when Supabase is not configured.
+ * Requires a valid Supabase session on every API request except public routes
+ * when auth is enforced (production or AUTH_REQUIRED=true). Core analyzer
+ * routes stay reachable for visitors without a session (protected by SSRF
+ * checks via url-guard); account, AI, GitHub, and schedule routes remain
+ * strictly protected.
  */
 export async function requireAuth(req, res, next) {
   try {
@@ -115,13 +138,28 @@ export async function requireAuth(req, res, next) {
       return next();
     }
 
-    const { configured } = getSupabaseConfig();
+    const { configured, authRequired } = getSupabaseConfig();
+    const allowGuest = !authRequired || isPublicAnalyzerRoute(req);
+
+    if (allowGuest) {
+      // Guest / public analyzer mode: a valid Supabase session is honoured
+      // when present (so per-user data stays separate), otherwise fall back
+      // to the guest user.
+      const guestToken = configured ? extractBearerToken(req) : null;
+      if (guestToken) {
+        // Auth outages/rate limits throw here on purpose: a signed-in user
+        // must not silently become the shared guest.
+        const { user } = await verifySupabaseToken(guestToken);
+        if (user?.id) {
+          req.user = { id: user.id, email: user.email || "" };
+          return next();
+        }
+      }
+      req.user = { id: "guest-user", email: "guest@localhost", isGuest: true };
+      return next();
+    }
 
     if (!configured) {
-      if (process.env.NODE_ENV === "test") {
-        return next();
-      }
-
       throw new ServiceUnavailableError(
         "Authentication is not configured on the server. Set SUPABASE_URL and SUPABASE_ANON_KEY.",
       );

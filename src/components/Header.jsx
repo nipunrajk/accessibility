@@ -10,13 +10,14 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
+  const isGuest = Boolean(user?.isGuest);
   const { clearAllAnalysisData } = useAnalysisContext();
 
   const handleLogout = async () => {
     setMenuOpen(false);
     clearAllAnalysisData();
     await logout();
-    navigate("/login");
+    navigate("/analyzer");
   };
 
   return (
@@ -30,7 +31,7 @@ export function Header() {
       <header>
         <Flex align="center" gap="8">
           <RouterLink
-            to={isAuthenticated ? "/analyzer" : "/login"}
+            to="/analyzer"
             style={{
               display: "flex",
               alignItems: "center",
@@ -46,28 +47,49 @@ export function Header() {
             </Heading>
           </RouterLink>
 
-          {isAuthenticated && (
-            <Flex asChild align="center" gap="6" className="hidden md:flex">
-              <nav>
-                <Link asChild color="gray" weight="medium">
-                  <RouterLink to="/analyzer">Analyzer</RouterLink>
-                </Link>
-                <Link asChild color="gray" weight="medium">
-                  <RouterLink to="/schedules">Schedules</RouterLink>
-                </Link>
-                <Link asChild color="gray" weight="medium">
-                  <RouterLink to="/github-config">GitHub Config</RouterLink>
-                </Link>
-              </nav>
-            </Flex>
-          )}
+          <Flex asChild align="center" gap="6" className="hidden md:flex">
+            <nav>
+              <Link asChild color="gray" weight="medium">
+                <RouterLink to="/analyzer">Analyzer</RouterLink>
+              </Link>
+              {(isAuthenticated || isGuest) && (
+                <>
+                  <Link asChild color="gray" weight="medium">
+                    <RouterLink to="/schedules">Schedules</RouterLink>
+                  </Link>
+                  <Link asChild color="gray" weight="medium">
+                    <RouterLink to="/github-config">GitHub Config</RouterLink>
+                  </Link>
+                </>
+              )}
+            </nav>
+          </Flex>
         </Flex>
 
         <Flex align="center" gap="4">
-          {isAuthenticated && user?.email && (
+          {isGuest ? (
+            <span className="hidden md:inline-block text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded">
+              Local Mode
+            </span>
+          ) : isAuthenticated && user?.email ? (
             <Text size="2" color="gray" className="hidden md:inline-block">
               {user.email}
             </Text>
+          ) : (
+            <Flex align="center" gap="3" className="hidden sm:flex">
+              <RouterLink
+                to="/login"
+                className="text-sm font-medium text-foreground hover:text-teal-500 transition-colors"
+              >
+                Log in
+              </RouterLink>
+              <RouterLink
+                to="/signup"
+                className="text-sm font-medium px-3 py-1.5 rounded-md bg-teal-500 text-white hover:bg-teal-600 transition-colors"
+              >
+                Sign up
+              </RouterLink>
+            </Flex>
           )}
           <ThemeToggle />
 
@@ -84,7 +106,14 @@ export function Header() {
               <Box className="absolute right-0 mt-2 w-52 rounded-md bg-popover p-1 shadow-md border border-border z-50">
                 {isAuthenticated ? (
                   <>
-                    {user?.email && (
+                    {user?.isGuest && (
+                      <div className="px-3 py-2 border-b border-border mb-1">
+                        <Text size="2" weight="bold" className="block">
+                          Local / Guest Mode
+                        </Text>
+                      </div>
+                    )}
+                    {!user?.isGuest && user?.email && (
                       <div className="px-3 py-2 border-b border-border mb-1">
                         <Text
                           size="1"
@@ -129,17 +158,28 @@ export function Header() {
                         GitHub Config
                       </RouterLink>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-sm text-red-500 hover:bg-red-50 hover:text-red-600 transition-colors text-left font-medium"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Logout
-                    </button>
+                    {!user?.isGuest && (
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-sm text-red-500 hover:bg-red-50 hover:text-red-600 transition-colors text-left font-medium"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Logout
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
+                    <Link asChild color="gray">
+                      <RouterLink
+                        to="/analyzer"
+                        className="block px-3 py-2 text-sm rounded-sm hover:bg-accent hover:text-accent-foreground"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        Analyzer
+                      </RouterLink>
+                    </Link>
                     <Link asChild color="gray">
                       <RouterLink
                         to="/login"

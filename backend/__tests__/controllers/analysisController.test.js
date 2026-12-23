@@ -5,6 +5,9 @@ import { validateUrl } from "../../utils/validation.js";
 
 vi.mock("../../services/analysis/analysis-orchestrator.service.js");
 vi.mock("../../utils/validation.js");
+vi.mock("../../utils/url-guard.js", () => ({
+  assertPublicUrl: vi.fn(async (url) => url),
+}));
 vi.mock("../../utils/logger.js");
 
 describe("AnalysisController", () => {

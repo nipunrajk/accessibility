@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import LoadingState from './LoadingState';
 
 interface RouteGuardProps {
@@ -11,9 +11,14 @@ interface RouteGuardProps {
 const SESSION_CHECK_TIMEOUT_MS = 2500;
 
 function useSessionCheck() {
-  const [isChecking, setIsChecking] = useState(true);
+  const [isChecking, setIsChecking] = useState(isSupabaseConfigured);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setIsChecking(false);
+      return;
+    }
+
     let cancelled = false;
 
     const timeoutId = window.setTimeout(() => {
@@ -48,9 +53,13 @@ function useSessionCheck() {
  * so login can send them back after a successful sign-in.
  */
 export const ProtectedRoute = ({ children }: RouteGuardProps) => {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const location = useLocation();
   const isChecking = useSessionCheck();
+
+  if (!isSupabaseConfigured || user?.isGuest) {
+    return <>{children}</>;
+  }
 
   if (isChecking) {
     return <LoadingState />;
@@ -71,6 +80,10 @@ export const GuestRoute = ({ children }: RouteGuardProps) => {
   const { isAuthenticated } = useAuthStore();
   const isChecking = useSessionCheck();
 
+  if (!isSupabaseConfigured) {
+    return <Navigate to='/analyzer' replace />;
+  }
+
   if (!isChecking && isAuthenticated) {
     return <Navigate to='/analyzer' replace />;
   }
@@ -79,19 +92,11 @@ export const GuestRoute = ({ children }: RouteGuardProps) => {
 };
 
 /**
- * Root `/` redirect that waits for the Supabase session before choosing a path.
+ * Root `/` redirect sends all visitors directly to the Analyzer so they can
+ * use it immediately, while still being able to sign in for account features.
  */
 export const RootRedirect = () => {
-  const { isAuthenticated } = useAuthStore();
-  const isChecking = useSessionCheck();
-
-  if (isChecking) {
-    return <LoadingState />;
-  }
-
-  return (
-    <Navigate to={isAuthenticated ? '/analyzer' : '/login'} replace />
-  );
+  return <Navigate to='/analyzer' replace />;
 };
 
 export default ProtectedRoute;

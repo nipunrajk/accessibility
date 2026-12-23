@@ -55,14 +55,22 @@ export function validateConfig() {
     }
   }
 
-  if (!config.app.supabase.url || !config.app.supabase.anonKey) {
-    if (config.app.server.env === "production") {
+  const { url: supabaseUrl, anonKey, authRequired } = config.app.supabase;
+  const supabaseConfigured = Boolean(
+    supabaseUrl && anonKey && !supabaseUrl.includes("your-project"),
+  );
+
+  if (!supabaseConfigured) {
+    if (authRequired) {
       errors.push(
-        "SUPABASE_URL and SUPABASE_ANON_KEY are required in production to protect API routes",
+        "SUPABASE_URL and SUPABASE_ANON_KEY are required when authentication is enforced (production or AUTH_REQUIRED=true). Set AUTH_REQUIRED=false to run in Local Guest Mode.",
       );
     } else {
+      console.log(
+        "ℹ️ Supabase not configured: Running in Local Guest Mode (Authentication optional).",
+      );
       console.warn(
-        "⚠️  SUPABASE_URL / SUPABASE_ANON_KEY are not set. API routes will reject requests until they are configured.",
+        "⚠️  Guest Mode gives every client that can reach this server full access. Do not expose it to untrusted networks.",
       );
     }
   }

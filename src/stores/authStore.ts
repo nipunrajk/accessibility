@@ -8,7 +8,14 @@ import type {
   OAuthProvider,
 } from '../types/auth';
 import { authService } from '../services/authService';
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import type { User } from '../types/auth';
+
+const GUEST_USER: User = {
+  id: 'guest-user',
+  email: 'guest@localhost',
+  isGuest: true,
+};
 
 function mapSessionUser(session: {
   user: {
@@ -33,9 +40,9 @@ function mapSessionUser(session: {
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      user: null,
+      user: isSupabaseConfigured ? null : GUEST_USER,
       token: null,
-      isAuthenticated: false,
+      isAuthenticated: !isSupabaseConfigured,
       isLoading: false,
       error: null,
 
@@ -173,26 +180,28 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
-supabase.auth.getSession().then(({ data: { session } }) => {
-  if (session?.user) {
-    useAuthStore.setState(mapSessionUser(session));
-  } else {
-    useAuthStore.setState({
-      user: null,
-      token: null,
-      isAuthenticated: false,
-    });
-  }
-});
-
-supabase.auth.onAuthStateChange((_event, session) => {
-  if (session?.user) {
-    useAuthStore.setState(mapSessionUser(session));
-  } else {
-    useAuthStore.setState({
-      user: null,
-      token: null,
-      isAuthenticated: false,
-    });
-  }
-});
+if (isSupabaseConfigured) {
+  supabase.auth.getSession().then(({ data: { session } }) => {
+    if (session?.user) {
+      useAuthStore.setState(mapSessionUser(session));
+    } else {
+      useAuthStore.setState({
+        user: null,
+        token: null,
+        isAuthenticated: false,
+      });
+    }
+  });
+  
+  supabase.auth.onAuthStateChange((_event, session) => {
+    if (session?.user) {
+      useAuthStore.setState(mapSessionUser(session));
+    } else {
+      useAuthStore.setState({
+        user: null,
+        token: null,
+        isAuthenticated: false,
+      });
+    }
+  });
+}

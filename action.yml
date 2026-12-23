@@ -77,44 +77,38 @@ runs:
 
     - name: Run FastFix CLI
       shell: bash
+      # Inputs are passed via env vars (never interpolated into the script)
+      # so a crafted input cannot inject shell commands.
+      env:
+        FF_URL: ${{ inputs.url }}
+        FF_INCLUDE_AI: ${{ inputs.include-ai }}
+        FF_INCLUDE_AXE: ${{ inputs.include-axe }}
+        FF_INCLUDE_PA11Y: ${{ inputs.include-pa11y }}
+        FF_INCLUDE_KEYBOARD: ${{ inputs.include-keyboard }}
+        FF_AXE_TAGS: ${{ inputs.axe-tags }}
+        FF_AXE_RULES: ${{ inputs.axe-rules }}
+        FF_AXE_DISABLE: ${{ inputs.axe-disable }}
+        FF_AXE_EXCLUDE: ${{ inputs.axe-exclude }}
+        FF_FAIL_PERF: ${{ inputs.fail-on-perf }}
+        FF_FAIL_A11Y: ${{ inputs.fail-on-a11y }}
+        FF_FAIL_BP: ${{ inputs.fail-on-best-practices }}
+        FF_FAIL_SEO: ${{ inputs.fail-on-seo }}
+        FF_OUTPUT: ${{ inputs.output-path }}
       run: |
-        # Map boolean values to CLI flags
-        AXE_FLAG=""
-        if [ "${{ inputs.include-axe }}" = "false" ]; then
-          AXE_FLAG="--no-include-axe"
-        fi
-        
-        PA11Y_FLAG=""
-        if [ "${{ inputs.include-pa11y }}" = "false" ]; then
-          PA11Y_FLAG="--no-include-pa11y"
-        fi
-        
-        KEYBOARD_FLAG=""
-        if [ "${{ inputs.include-keyboard }}" = "false" ]; then
-          KEYBOARD_FLAG="--no-include-keyboard"
-        fi
-        
-        AI_FLAG=""
-        if [ "${{ inputs.include-ai }}" = "true" ]; then
-          AI_FLAG="--include-ai"
-        fi
-        
-        OUTPUT_FLAG=""
-        if [ -n "${{ inputs.output-path }}" ]; then
-          OUTPUT_FLAG="--output ${{ inputs.output-path }}"
-        fi
+        ARGS=()
+        [ "$FF_INCLUDE_AI" = "true" ] && ARGS+=(--include-ai)
+        [ "$FF_INCLUDE_AXE" = "false" ] && ARGS+=(--no-include-axe)
+        [ "$FF_INCLUDE_PA11Y" = "false" ] && ARGS+=(--no-include-pa11y)
+        [ "$FF_INCLUDE_KEYBOARD" = "false" ] && ARGS+=(--no-include-keyboard)
+        [ -n "$FF_OUTPUT" ] && ARGS+=(--output "$FF_OUTPUT")
 
-        node backend/cli.js --url "${{ inputs.url }}" \
-          $AI_FLAG \
-          $AXE_FLAG \
-          $PA11Y_FLAG \
-          $KEYBOARD_FLAG \
-          --axe-tags "${{ inputs.axe-tags }}" \
-          --axe-rules "${{ inputs.axe-rules }}" \
-          --axe-disable "${{ inputs.axe-disable }}" \
-          --axe-exclude "${{ inputs.axe-exclude }}" \
-          --fail-on-perf "${{ inputs.fail-on-perf }}" \
-          --fail-on-a11y "${{ inputs.fail-on-a11y }}" \
-          --fail-on-best-practices "${{ inputs.fail-on-best-practices }}" \
-          --fail-on-seo "${{ inputs.fail-on-seo }}" \
-          $OUTPUT_FLAG
+        node backend/cli.js --url "$FF_URL" \
+          "${ARGS[@]}" \
+          --axe-tags "$FF_AXE_TAGS" \
+          --axe-rules "$FF_AXE_RULES" \
+          --axe-disable "$FF_AXE_DISABLE" \
+          --axe-exclude "$FF_AXE_EXCLUDE" \
+          --fail-on-perf "$FF_FAIL_PERF" \
+          --fail-on-a11y "$FF_FAIL_A11Y" \
+          --fail-on-best-practices "$FF_FAIL_BP" \
+          --fail-on-seo "$FF_FAIL_SEO"

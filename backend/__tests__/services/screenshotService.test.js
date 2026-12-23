@@ -157,6 +157,19 @@ describe("ScreenshotService", () => {
       expect(fs.unlink).toHaveBeenCalledWith(expect.stringContaining(filename));
       expect(result.success).toBe(true);
     });
+
+    it.each([
+      "../backend/data/schedules.json",
+      "/etc/passwd",
+      "a/../b.png",
+      ".env",
+    ])("rejects path traversal / unsafe name %s", async (filename) => {
+      fs.unlink.mockClear();
+      const result = await screenshotService.deleteScreenshot(filename);
+
+      expect(fs.unlink).not.toHaveBeenCalled();
+      expect(result.success).toBe(false);
+    });
   });
 
   describe("cleanOldScreenshots", () => {

@@ -1,5 +1,6 @@
 import analysisOrchestrator from "../services/analysis/analysis-orchestrator.service.js";
 import { validateUrl } from "../utils/validation.js";
+import { assertPublicUrl } from "../utils/url-guard.js";
 import { sanitizeAxeOptions } from "../utils/axe-options.js";
 import { sanitizeScanSession } from "../utils/scan-session.js";
 import logger from "../utils/logger.js";
@@ -27,7 +28,7 @@ class AnalysisController {
     } = req.body;
 
     // Validate URL
-    const validatedUrl = validateUrl(url);
+    const validatedUrl = await assertPublicUrl(validateUrl(url));
 
     // Set up SSE headers
     res.writeHead(200, {
@@ -80,7 +81,7 @@ class AnalysisController {
       const { url, session: rawSession } = req.body;
 
       // Validate URL
-      const validatedUrl = validateUrl(url);
+      const validatedUrl = await assertPublicUrl(validateUrl(url));
 
       // Delegate to element scanner service
       const elementScanner = (

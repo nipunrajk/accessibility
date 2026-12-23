@@ -2,6 +2,7 @@
   "name": "fastfix-backend",
   "version": "1.0.0",
   "description": "Backend service for FastFix website analyzer",
+  "license": "MIT",
   "main": "server.js",
   "type": "module",
   "scripts": {

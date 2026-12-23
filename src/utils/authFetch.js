@@ -1,10 +1,12 @@
-import { supabase } from "../lib/supabase";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 /**
  * Returns an Authorization header when a Supabase session exists.
  * @returns {Promise<Record<string, string>>}
  */
 export async function getAuthHeaders() {
+  if (!isSupabaseConfigured) return {};
+
   const {
     data: { session },
   } = await supabase.auth.getSession();

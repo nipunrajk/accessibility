@@ -60,6 +60,12 @@ export const appConfig = {
 
   // Supabase Auth (used by requireAuth middleware)
   supabase: {
+    // Strict JWT verification is on in production (unless AUTH_REQUIRED=false)
+    // or whenever AUTH_REQUIRED=true. Otherwise the API runs in Local Guest Mode.
+    authRequired:
+      process.env.AUTH_REQUIRED === "true" ||
+      (process.env.NODE_ENV === "production" &&
+        process.env.AUTH_REQUIRED !== "false"),
     url: process.env.SUPABASE_URL || "",
     anonKey:
       process.env.SUPABASE_ANON_KEY ||

@@ -526,7 +526,11 @@ class ScreenshotService {
   // Utility: Delete screenshot
   async deleteScreenshot(filename) {
     try {
-      const filePath = path.join(this.screenshotsDir, filename);
+      const safeName = path.basename(String(filename));
+      if (!safeName || safeName !== filename || safeName.startsWith(".")) {
+        return { success: false, error: "Invalid filename" };
+      }
+      const filePath = path.join(this.screenshotsDir, safeName);
       await fs.unlink(filePath);
       logger.info("Screenshot deleted", { filename });
       return { success: true };

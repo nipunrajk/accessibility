@@ -2,6 +2,7 @@ import analysisOrchestrator from "../analysis/analysis-orchestrator.service.js";
 import logger from "../../utils/logger.js";
 import { sanitizeAxeOptions } from "../../utils/axe-options.js";
 import { validateUrl } from "../../utils/validation.js";
+import { assertPublicUrl } from "../../utils/url-guard.js";
 import { ValidationError } from "../../middleware/errorHandler.js";
 import {
   allowedIntervals,
@@ -17,7 +18,7 @@ import {
 const ALERT_DROP = 5;
 let ticking = false;
 
-export function sanitizeWebhookUrl(raw) {
+export async function sanitizeWebhookUrl(raw) {
   if (!raw) return "";
   const value = String(raw).trim();
   if (!value) return "";
@@ -39,6 +40,7 @@ export function sanitizeWebhookUrl(raw) {
   ) {
     throw new ValidationError("Webhook URL cannot point at localhost");
   }
+  await assertPublicUrl(parsed.toString(), "Webhook URL");
   return parsed.toString();
 }
 
@@ -56,12 +58,12 @@ function parseIntervalMinutes(value, fallback) {
 }
 
 export async function createUserSchedule(userId, body) {
-  const url = validateUrl(body.url);
+  const url = await assertPublicUrl(validateUrl(body.url));
   return createSchedule(userId, {
     url,
     name: body.name,
     intervalMinutes: parseIntervalMinutes(body.intervalMinutes, 1440),
-    webhookUrl: sanitizeWebhookUrl(body.webhookUrl),
+    webhookUrl: await sanitizeWebhookUrl(body.webhookUrl),
     axeOptions: sanitizeAxeOptions(body.axeOptions),
     enabled: body.enabled,
   });
@@ -70,9 +72,9 @@ export async function createUserSchedule(userId, body) {
 export async function updateUserSchedule(userId, id, body) {
   const patch = { ...body };
   delete patch.session;
-  if (patch.url) patch.url = validateUrl(patch.url);
+  if (patch.url) patch.url = await assertPublicUrl(validateUrl(patch.url));
   if (patch.webhookUrl !== undefined) {
-    patch.webhookUrl = sanitizeWebhookUrl(patch.webhookUrl);
+    patch.webhookUrl = await sanitizeWebhookUrl(patch.webhookUrl);
   }
   if (patch.axeOptions !== undefined) {
     patch.axeOptions = sanitizeAxeOptions(patch.axeOptions);
@@ -90,7 +92,10 @@ async function postWebhook(webhookUrl, payload) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
+    // Re-check at send time (DNS may have changed) and never follow redirects.
+    await assertPublicUrl(webhookUrl, "Webhook URL");
     await fetch(webhookUrl, {
+      redirect: "manual",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -99,7 +104,6 @@ async function postWebhook(webhookUrl, payload) {
   } catch (error) {
     logger.warn("Schedule webhook failed", {
       error: error.message,
-      webhookUrl,
     });
   } finally {
     clearTimeout(timer);
@@ -109,6 +113,7 @@ async function postWebhook(webhookUrl, payload) {
 export async function runSchedule(row) {
   logger.info("Running scheduled scan", { id: row.id, url: row.url });
   try {
+    await assertPublicUrl(row.url);
     const results = await analysisOrchestrator.analyzeWebsite({
       url: row.url,
       includeAI: false,
